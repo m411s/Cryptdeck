@@ -110,9 +110,7 @@ mod imp {
         #[test]
         fn entry_starts_in_background() {
             let e = entry("/home/me/My Apps/Cryptdeck.AppImage");
-            assert!(e.contains(
-                "Exec=\"/home/me/My Apps/Cryptdeck.AppImage\" --background\n"
-            ));
+            assert!(e.contains("Exec=\"/home/me/My Apps/Cryptdeck.AppImage\" --background\n"));
             assert!(e.starts_with("[Desktop Entry]\n"));
         }
     }
