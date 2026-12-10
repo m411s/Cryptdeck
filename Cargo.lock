@@ -750,6 +750,7 @@ dependencies = [
  "flate2",
  "iced",
  "ksni",
+ "libc",
  "rfd",
  "rust-i18n",
  "rustls",

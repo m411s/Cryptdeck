@@ -43,6 +43,8 @@ const APP_ID: &str = "io.github.m411s.Cryptdeck";
 const ICON_RGBA: &[u8] = include_bytes!("../../../assets/icon-64.rgba");
 
 fn main() -> iced::Result {
+    #[cfg(target_os = "linux")]
+    stop_handle_inheritance();
     select_language();
     // A daemon keeps running with no window open, so closing the window can
     // leave Cryptdeck in the system tray. Without a tray, closing quits.
@@ -51,6 +53,33 @@ fn main() -> iced::Result {
         .theme(App::theme)
         .subscription(App::subscription)
         .run()
+}
+
+/// Keep the file handles Cryptdeck was started with from reaching the
+/// programs it starts. The AppImage runtime leaves one open on its mount
+/// (not close-on-exec), so without this the copy started after an update, or
+/// a file manager opened with **Open**, keeps the old mount and its runtime
+/// process alive after Cryptdeck quits. Standard input, output and error
+/// stay inherited.
+#[cfg(target_os = "linux")]
+fn stop_handle_inheritance() {
+    let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
+        return;
+    };
+    let fds: Vec<i32> = entries
+        .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+        .filter(|&fd| fd > 2)
+        .collect();
+    for fd in fds {
+        // SAFETY: only changes the close-on-exec flag; on a handle that has
+        // been closed since (read_dir's own), fcntl just fails.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
+                libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
 }
 
 /// Use the system language if there's a translation for it, else English.
