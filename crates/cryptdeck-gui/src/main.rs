@@ -8,6 +8,7 @@ mod autostart;
 mod store;
 mod style;
 mod tray;
+mod update;
 
 use std::ffi::OsStr;
 use std::future::Future;
@@ -31,6 +32,9 @@ use zeroize::Zeroizing;
 
 const VERACRYPT_DOWNLOAD: &str = "https://www.veracrypt.fr/en/Downloads.html";
 const PASSWORD_ID: &str = "password";
+/// First update check after starting, then how often to look again.
+const UPDATE_FIRST_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
+const UPDATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 /// Matches the desktop file and Flatpak ID, so desktops (especially on
 /// Wayland) show the right icon and name for the window.
 #[cfg(target_os = "linux")]
@@ -111,6 +115,22 @@ struct App {
     autolock: Arc<autolock::Settings>,
     autolock_status: AutoLockStatus,
     show_settings: bool,
+    /// A newer release, once a check has found one.
+    update: Option<update::Release>,
+    update_status: UpdateStatus,
+    /// The release the user chose "Later" for; automatic checks don't
+    /// bring it back.
+    update_dismissed: Option<String>,
+}
+
+#[derive(PartialEq)]
+enum UpdateStatus {
+    Idle,
+    Checking,
+    Installing,
+    /// A check the user asked for found nothing new.
+    UpToDate,
+    Failed(String),
 }
 
 enum AutoLockStatus {
@@ -269,6 +289,16 @@ enum Message {
     StartAtLoginToggled(bool),
     SystemTheme(Mode),
     ThemePicked(ThemePref),
+    CheckForUpdatesToggled(bool),
+    /// Time for an automatic update check.
+    UpdateTick,
+    CheckForUpdates,
+    /// The bool is true when the user asked for this check.
+    UpdateChecked(bool, Result<Option<update::Release>, String>),
+    InstallUpdate,
+    UpdateInstalled(Result<PathBuf, String>),
+    OpenReleasePage,
+    DismissUpdate,
 }
 
 /// One row in the volume list: a saved volume, a mounted one, or both.
@@ -307,7 +337,11 @@ impl App {
             )),
             autolock_status: AutoLockStatus::Starting,
             show_settings: false,
+            update: None,
+            update_status: UpdateStatus::Idle,
+            update_dismissed: None,
         };
+        update::delete_leftovers();
         let (autolock_tx, autolock_rx) = iced::futures::channel::mpsc::unbounded();
         autolock::start(app.backend.clone(), app.autolock.clone(), autolock_tx);
         // Started at login: stay in the tray. If there turns out to be no
@@ -329,6 +363,7 @@ impl App {
         let tasks = Task::batch([
             open,
             app.check(),
+            update_ticks(),
             Task::done(Message::Refresh),
             Task::run(autolock_rx, Message::AutoLock),
             iced::system::theme().map(Message::SystemTheme),
@@ -774,7 +809,116 @@ impl App {
                 }
                 Task::none()
             }
+            Message::CheckForUpdatesToggled(on) => {
+                self.settings.check_for_updates = on;
+                self.persist_settings();
+                if on {
+                    self.check_for_update(false)
+                } else {
+                    Task::none()
+                }
+            }
+            Message::UpdateTick => {
+                if self.settings.check_for_updates {
+                    self.check_for_update(false)
+                } else {
+                    Task::none()
+                }
+            }
+            Message::CheckForUpdates => self.check_for_update(true),
+            Message::UpdateChecked(manual, result) => {
+                if self.update_status == UpdateStatus::Installing {
+                    return Task::none();
+                }
+                self.update_status = UpdateStatus::Idle;
+                match result {
+                    Ok(Some(release)) => {
+                        if manual {
+                            self.update_dismissed = None;
+                        }
+                        self.update = Some(release);
+                    }
+                    Ok(None) => {
+                        self.update = None;
+                        if manual {
+                            self.update_status = UpdateStatus::UpToDate;
+                        }
+                    }
+                    Err(e) => {
+                        // Being offline isn't worth bothering anyone about
+                        // unless they asked.
+                        eprintln!("cryptdeck: update check failed: {e}");
+                        if manual {
+                            self.update_status = UpdateStatus::Failed(e);
+                        }
+                    }
+                }
+                Task::none()
+            }
+            Message::InstallUpdate => {
+                let Some(release) = self.update.clone() else {
+                    return Task::none();
+                };
+                if self.busy.is_some() || self.update_status == UpdateStatus::Installing {
+                    return Task::none();
+                }
+                self.update_status = UpdateStatus::Installing;
+                Task::perform(run_blocking(move || update::install(&release)), |r| {
+                    Message::UpdateInstalled(r.and_then(|r| r))
+                })
+            }
+            Message::UpdateInstalled(Ok(program)) => {
+                // Unlocked volumes stay unlocked; the new copy picks them up.
+                match update::relaunch(&program, self.window.is_none()) {
+                    Ok(()) => iced::exit(),
+                    Err(e) => {
+                        self.update = None;
+                        self.update_status = UpdateStatus::Idle;
+                        self.notice = Some(Notice::Success(
+                            t!("update.installed_restart", error = e).into(),
+                        ));
+                        Task::none()
+                    }
+                }
+            }
+            Message::UpdateInstalled(Err(e)) => {
+                self.update_status = UpdateStatus::Idle;
+                self.notice = Some(Notice::Error(t!("update.failed", error = e).into()));
+                Task::none()
+            }
+            Message::OpenReleasePage => {
+                if let Err(e) = open_external(OsStr::new(update::RELEASES_PAGE)) {
+                    self.notice = Some(Notice::Error(
+                        t!(
+                            "notice.browser_failed",
+                            error = e,
+                            url = update::RELEASES_PAGE
+                        )
+                        .into(),
+                    ));
+                }
+                Task::none()
+            }
+            Message::DismissUpdate => {
+                self.update_dismissed = self.update.as_ref().map(|r| r.version.clone());
+                Task::none()
+            }
         }
+    }
+
+    fn check_for_update(&mut self, manual: bool) -> Task<Message> {
+        if !update::supported()
+            || matches!(
+                self.update_status,
+                UpdateStatus::Checking | UpdateStatus::Installing
+            )
+        {
+            return Task::none();
+        }
+        self.update_status = UpdateStatus::Checking;
+        Task::perform(run_blocking(update::find_newer), move |r| {
+            Message::UpdateChecked(manual, r.and_then(|r| r))
+        })
     }
 
     fn handle_tray(&mut self, update: tray::Update) -> Task<Message> {
@@ -956,6 +1100,9 @@ impl App {
         if let Some(banner) = self.backend_banner() {
             page = page.push(banner);
         }
+        if let Some(banner) = self.update_banner() {
+            page = page.push(banner);
+        }
         if let Some(notice) = self.notice_view() {
             page = page.push(notice);
         }
@@ -1095,6 +1242,7 @@ impl App {
             .style(style::muted),
         ]
         .spacing(12);
+        let updates = self.updates_settings();
         let appearance = column![
             text(t!("settings.appearance")).size(15).font(SEMIBOLD),
             row![
@@ -1118,6 +1266,11 @@ impl App {
                 .width(Length::Fill)
                 .style(style::divider),
             startup,
+            container(space::horizontal())
+                .height(1)
+                .width(Length::Fill)
+                .style(style::divider),
+            updates,
         ]
         .spacing(20);
         container(col)
@@ -1125,6 +1278,116 @@ impl App {
             .width(Length::Fill)
             .style(style::card)
             .into()
+    }
+
+    fn updates_settings(&self) -> Element<'_, Message> {
+        if !update::supported() {
+            return column![
+                text(t!("settings.updates")).size(15).font(SEMIBOLD),
+                text(t!("settings.updates_flatpak"))
+                    .size(12)
+                    .style(style::muted),
+            ]
+            .spacing(12)
+            .into();
+        }
+        let checking = self.update_status == UpdateStatus::Checking;
+        let status = match &self.update_status {
+            UpdateStatus::Checking => t!("settings.updates_checking").to_string(),
+            UpdateStatus::Installing => t!("update.installing").to_string(),
+            UpdateStatus::UpToDate => {
+                t!("settings.updates_up_to_date", version = update::CURRENT).to_string()
+            }
+            UpdateStatus::Failed(e) => t!("settings.updates_failed", error = e).to_string(),
+            UpdateStatus::Idle => match &self.update {
+                Some(r) => t!("update.available", version = r.version).to_string(),
+                None => t!("settings.updates_version", version = update::CURRENT).to_string(),
+            },
+        };
+        column![
+            text(t!("settings.updates")).size(15).font(SEMIBOLD),
+            checkbox(self.settings.check_for_updates)
+                .label(t!("settings.check_for_updates"))
+                .style(style::check)
+                .on_toggle(Message::CheckForUpdatesToggled),
+            row![
+                button(text(t!("settings.check_now")).size(13))
+                    .padding([6, 12])
+                    .style(style::btn_secondary)
+                    .on_press_maybe(
+                        (!checking && self.update_status != UpdateStatus::Installing)
+                            .then_some(Message::CheckForUpdates)
+                    ),
+                text(status).size(12).style(style::muted),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
+            text(t!("settings.updates_hint"))
+                .size(12)
+                .style(style::muted),
+        ]
+        .spacing(12)
+        .into()
+    }
+
+    fn update_banner(&self) -> Option<Element<'_, Message>> {
+        let release = self.update.as_ref()?;
+        let installing = self.update_status == UpdateStatus::Installing;
+        if !installing && self.update_dismissed.as_deref() == Some(release.version.as_str()) {
+            return None;
+        }
+        let mut buttons = Row::new().spacing(8);
+        if release.installable() {
+            buttons = buttons.push(
+                button(text(if installing {
+                    t!("update.installing")
+                } else {
+                    t!("update.install")
+                }))
+                .padding([8, 16])
+                .style(style::btn_primary)
+                .on_press_maybe(
+                    (!installing && self.busy.is_none()).then_some(Message::InstallUpdate),
+                ),
+            );
+        }
+        buttons = buttons.push(
+            button(text(t!("update.release_page")))
+                .padding([8, 16])
+                .style(if release.installable() {
+                    style::btn_secondary
+                } else {
+                    style::btn_primary
+                })
+                .on_press(Message::OpenReleasePage),
+        );
+        buttons = buttons.push(
+            button(text(t!("update.later")))
+                .padding([8, 16])
+                .style(style::btn_ghost)
+                .on_press_maybe((!installing).then_some(Message::DismissUpdate)),
+        );
+        let body = if release.installable() {
+            t!("update.body_install", current = update::CURRENT)
+        } else {
+            t!("update.body_download", current = update::CURRENT)
+        };
+        Some(
+            container(
+                column![
+                    text(t!("update.available", version = release.version))
+                        .size(15)
+                        .font(SEMIBOLD),
+                    text(body).size(14),
+                    buttons,
+                ]
+                .spacing(10),
+            )
+            .padding(18)
+            .width(Length::Fill)
+            .style(style::banner(Tone::Success))
+            .into(),
+        )
     }
 
     fn backend_banner(&self) -> Option<Element<'_, Message>> {
@@ -1614,6 +1877,20 @@ fn background<T: Send + 'static>(
 ) -> impl Future<Output = Result<T, String>> {
     let fut = run_blocking(move || f().map_err(|e| e.to_string()));
     async move { fut.await.and_then(|r| r) }
+}
+
+/// A tick shortly after starting, then every few hours, for the automatic
+/// update check. A plain thread, since iced runs here without an async
+/// runtime that has timers.
+fn update_ticks() -> Task<Message> {
+    let (tx, rx) = iced::futures::channel::mpsc::unbounded();
+    std::thread::spawn(move || {
+        std::thread::sleep(UPDATE_FIRST_CHECK);
+        while tx.unbounded_send(()).is_ok() {
+            std::thread::sleep(UPDATE_INTERVAL);
+        }
+    });
+    Task::run(rx, |()| Message::UpdateTick)
 }
 
 /// Run `f` on a worker thread. `Err` means the worker panicked.

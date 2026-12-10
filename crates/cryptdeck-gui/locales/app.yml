@@ -132,6 +132,64 @@ settings.no_screen_lock:
 settings.unavailable:
   en: "Automatic locking isn't available on this system."
   de: "Automatisches Sperren ist auf diesem System nicht verfügbar."
+settings.updates:
+  en: "Updates"
+  de: "Updates"
+settings.check_for_updates:
+  en: "Check for new versions automatically"
+  de: "Automatisch nach neuen Versionen suchen"
+settings.check_now:
+  en: "Check now"
+  de: "Jetzt suchen"
+settings.updates_hint:
+  en: "Cryptdeck asks GitHub for the latest release every few hours. Nothing about you or your volumes is sent."
+  de: "Cryptdeck fragt alle paar Stunden bei GitHub nach der neuesten Version. Dabei wird nichts über Sie oder Ihre Volumes gesendet."
+settings.updates_flatpak:
+  en: "This Flatpak is updated by Flatpak or your software centre."
+  de: "Dieses Flatpak wird von Flatpak oder Ihrer Softwareverwaltung aktualisiert."
+settings.updates_version:
+  en: "You have version %{version}."
+  de: "Sie haben Version %{version}."
+settings.updates_checking:
+  en: "Checking…"
+  de: "Wird gesucht…"
+settings.updates_up_to_date:
+  en: "Version %{version} is the latest."
+  de: "Version %{version} ist die neueste."
+settings.updates_failed:
+  en: "Couldn't check: %{error}"
+  de: "Suche fehlgeschlagen: %{error}"
+
+update.available:
+  en: "Cryptdeck %{version} is available"
+  de: "Cryptdeck %{version} ist verfügbar"
+update.body_install:
+  en: "You have version %{current}. Cryptdeck can download the update, check it against the release's checksums and restart. Unlocked volumes stay unlocked."
+  de: "Sie haben Version %{current}. Cryptdeck kann das Update herunterladen, mit den Prüfsummen des Releases vergleichen und neu starten. Entsperrte Volumes bleiben entsperrt."
+update.body_download:
+  en: "You have version %{current}. Download the new version from the release page, or update it the way you installed Cryptdeck."
+  de: "Sie haben Version %{current}. Laden Sie die neue Version von der Release-Seite herunter oder aktualisieren Sie so, wie Sie Cryptdeck installiert haben."
+update.install:
+  en: "Update now"
+  de: "Jetzt aktualisieren"
+update.installing:
+  en: "Updating…"
+  de: "Wird aktualisiert…"
+update.release_page:
+  en: "Release page"
+  de: "Release-Seite"
+update.later:
+  en: "Later"
+  de: "Später"
+update.failed:
+  en: "The update didn't work: %{error}. Your current version is unchanged."
+  de: "Das Update hat nicht geklappt: %{error}. Ihre aktuelle Version ist unverändert."
+update.checksum_mismatch:
+  en: "the download doesn't match the release's checksum"
+  de: "der Download stimmt nicht mit der Prüfsumme des Releases überein"
+update.installed_restart:
+  en: "The update is installed but couldn't start (%{error}). Restart Cryptdeck to use it."
+  de: "Das Update ist installiert, konnte aber nicht starten (%{error}). Starten Sie Cryptdeck neu, um es zu verwenden."
 
 banner.missing.title:
   en: "VeraCrypt is needed"

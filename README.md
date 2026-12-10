@@ -113,9 +113,20 @@ Support" extension. Without a tray, closing the window quits as usual.
 ### Privacy
 
 Cryptdeck collects nothing and has no servers: no telemetry, analytics,
-crash reports or accounts, and it makes no network connections of its own.
-It remembers only where your volumes are and your settings, on your
-computer. See [PRIVACY.md](PRIVACY.md).
+crash reports or accounts. The only connection it makes on its own is the
+update check, which asks GitHub for the latest release (you can turn it off
+in Settings). It remembers only where your volumes are and your settings, on
+your computer. See [PRIVACY.md](PRIVACY.md).
+
+### Updates
+
+Cryptdeck checks GitHub for a new release shortly after it starts and every
+six hours. When there is one, it shows a banner. The AppImage, the Linux
+tarball and the Windows zip can update themselves: **Update now** downloads
+the new version, checks it against the release's `SHA256SUMS.txt`, swaps it
+in and restarts Cryptdeck (unlocked volumes stay unlocked). The .deb and the
+macOS app link to the release page instead. The Flatpak doesn't check:
+Flatpak updates it.
 
 ## How it works
 

@@ -26,6 +26,8 @@ pub struct Settings {
     pub start_at_login: bool,
     /// Light, dark, or follow the system.
     pub theme: crate::style::ThemePref,
+    /// Look for new releases on GitHub now and then.
+    pub check_for_updates: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
             lock_on_screen_lock: false,
             start_at_login: false,
             theme: crate::style::ThemePref::System,
+            check_for_updates: true,
         }
     }
 }
@@ -133,6 +136,7 @@ mod tests {
                 lock_on_screen_lock: true,
                 start_at_login: false,
                 theme: crate::style::ThemePref::System,
+                check_for_updates: true,
             }
         );
     }
