@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "cryptdeck"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cryptdeck-core",
  "dirs",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "cryptdeck-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "libc",
  "rust-i18n",
