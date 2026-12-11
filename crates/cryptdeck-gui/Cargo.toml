@@ -36,6 +36,8 @@ ksni = { version = "0.3", default-features = false, features = ["async-io", "blo
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 # Unpacking the release tarball when updating.
 flate2 = "1"
+# Marking inherited file handles close-on-exec at startup.
+libc = "0.2"
 tar = { version = "0.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
