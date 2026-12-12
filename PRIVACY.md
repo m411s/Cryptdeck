@@ -27,6 +27,7 @@ Windows, or `CRYPTDECK_CONFIG_DIR`):
 | --- | --- |
 | `volumes.json` | The locations of the volumes you added (their paths, nothing else). **Forget** removes a volume from it. |
 | `settings.json` | Your settings: lock on sleep, lock on screen lock, start at login, light or dark appearance, update checks. |
+| `update.log` | What happened with updates: when a new version was found or installed, and why a check or an update failed, with the time and version. It's kept below 512 KB (`update.log.old` holds the previous part). |
 
 Delete the folder to remove everything Cryptdeck has stored.
 

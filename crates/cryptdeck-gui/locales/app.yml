@@ -182,8 +182,8 @@ update.later:
   en: "Later"
   de: "Später"
 update.failed:
-  en: "The update didn't work: %{error}. Your current version is unchanged."
-  de: "Das Update hat nicht geklappt: %{error}. Ihre aktuelle Version ist unverändert."
+  en: "The update didn't work: %{error}. Your current version is unchanged. Details are saved in %{log}"
+  de: "Das Update hat nicht geklappt: %{error}. Ihre aktuelle Version ist unverändert. Details stehen in %{log}"
 update.checksum_mismatch:
   en: "the download doesn't match the release's checksum"
   de: "der Download stimmt nicht mit der Prüfsumme des Releases überein"

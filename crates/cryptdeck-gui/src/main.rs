@@ -865,6 +865,9 @@ impl App {
                         if manual {
                             self.update_dismissed = None;
                         }
+                        if self.update.as_ref().map(|r| &r.version) != Some(&release.version) {
+                            update::log(&format!("found {}", release.version));
+                        }
                         self.update = Some(release);
                     }
                     Ok(None) => {
@@ -877,6 +880,10 @@ impl App {
                         // Being offline isn't worth bothering anyone about
                         // unless they asked.
                         eprintln!("cryptdeck: update check failed: {e}");
+                        update::log(&format!(
+                            "{} check failed: {e}",
+                            if manual { "manual" } else { "automatic" }
+                        ));
                         if manual {
                             self.update_status = UpdateStatus::Failed(e);
                         }
@@ -901,6 +908,7 @@ impl App {
                 match update::relaunch(&program, self.window.is_none()) {
                     Ok(()) => iced::exit(),
                     Err(e) => {
+                        update::log(&format!("installed, but restarting failed: {e}"));
                         self.update = None;
                         self.update_status = UpdateStatus::Idle;
                         self.notice = Some(Notice::Success(
@@ -911,8 +919,15 @@ impl App {
                 }
             }
             Message::UpdateInstalled(Err(e)) => {
+                let version = self.update.as_ref().map_or("?", |r| r.version.as_str());
+                update::log(&format!("installing {version} failed: {e}"));
                 self.update_status = UpdateStatus::Idle;
-                self.notice = Some(Notice::Error(t!("update.failed", error = e).into()));
+                let log = update::log_path()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                self.notice = Some(Notice::Error(
+                    t!("update.failed", error = e, log = log).into(),
+                ));
                 Task::none()
             }
             Message::OpenReleasePage => {

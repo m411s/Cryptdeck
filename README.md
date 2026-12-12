@@ -128,6 +128,9 @@ in and restarts Cryptdeck (unlocked volumes stay unlocked). The .deb and the
 macOS app link to the release page instead. The Flatpak doesn't check:
 Flatpak updates it.
 
+If a check or an update fails, the reason is also written to `update.log`
+in the config folder (`~/.config/cryptdeck` on Linux).
+
 ## How it works
 
 Cryptdeck doesn't implement any cryptography. It drives an existing, audited

@@ -23,6 +23,9 @@ use sha2::{Digest, Sha256};
 
 const REPOSITORY: &str = "m411s/Cryptdeck";
 const CHECKSUMS: &str = "SHA256SUMS.txt";
+const LOG_FILE: &str = "update.log";
+/// Past this size the log moves to `update.log.old` and starts over.
+const LOG_LIMIT: u64 = 256 * 1024;
 pub const RELEASES_PAGE: &str = "https://github.com/m411s/Cryptdeck/releases/latest";
 
 /// The version of this build, from Cargo.toml.
@@ -218,6 +221,11 @@ fn is_newer(candidate: &str, current: &str) -> bool {
 pub fn install(release: &Release) -> Result<PathBuf, String> {
     let (package, target) = current_install().ok_or("this copy can't update itself")?;
     install_to(release, package, &target)?;
+    log(&format!(
+        "installed {} over {}",
+        release.version,
+        target.display()
+    ));
     Ok(target)
 }
 
@@ -313,6 +321,61 @@ fn replace(target: &Path, replacement: &Path) -> io::Result<()> {
         return Err(e);
     }
     Ok(())
+}
+
+/// Where update problems are written down: `update.log` in the config
+/// folder. The window only shows an error until it's dismissed; the log
+/// keeps it.
+pub fn log_path() -> Option<PathBuf> {
+    crate::store::config_dir().map(|d| d.join(LOG_FILE))
+}
+
+/// Append a line to the update log, with the time (UTC) and this version.
+/// Problems writing it are ignored: the log is a help, not a requirement.
+pub fn log(message: &str) {
+    if let Some(path) = log_path() {
+        let _ = append_log(&path, message);
+    }
+}
+
+fn append_log(path: &Path, message: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    if fs::metadata(path).is_ok_and(|m| m.len() > LOG_LIMIT) {
+        fs::rename(path, sibling(path, ".old"))?;
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    // One entry per line, even if the message has line breaks.
+    let message = message.replace(['\r', '\n'], " ");
+    writeln!(file, "{} {CURRENT} {message}", utc_timestamp(now))
+}
+
+/// `2026-12-12T16:14:20Z` for seconds since 1970.
+fn utc_timestamp(secs: u64) -> String {
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
 }
 
 /// On start: remove what an update left next to the program.
@@ -412,6 +475,34 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn log_appends_one_line_per_entry_and_rotates() {
+        let dir = std::env::temp_dir().join(format!("cryptdeck-log-{}", std::process::id()));
+        let path = dir.join(LOG_FILE);
+        append_log(&path, "first").unwrap();
+        append_log(&path, "second\nwith a break").unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].ends_with(&format!(" {CURRENT} first")));
+        assert!(lines[1].ends_with("second with a break"));
+
+        fs::write(&path, vec![b'x'; LOG_LIMIT as usize + 1]).unwrap();
+        append_log(&path, "after rotating").unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .ends_with("after rotating\n"));
+        assert!(sibling(&path, ".old").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn formats_utc_timestamps() {
+        assert_eq!(utc_timestamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc_timestamp(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(utc_timestamp(1_797_092_060), "2026-12-12T16:14:20Z");
     }
 
     #[test]

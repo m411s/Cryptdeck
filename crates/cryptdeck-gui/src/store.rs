@@ -64,7 +64,7 @@ struct File {
     volumes: Vec<PathBuf>,
 }
 
-fn config_dir() -> Option<PathBuf> {
+pub fn config_dir() -> Option<PathBuf> {
     std::env::var_os("CRYPTDECK_CONFIG_DIR")
         .map(PathBuf::from)
         .or_else(|| dirs::config_dir().map(|d| d.join("cryptdeck")))
