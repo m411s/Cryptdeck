@@ -275,6 +275,9 @@ forget:
   en: "Forget"
   de: "Vergessen"
 
+windows_prompt:
+  en: "Enter your password in VeraCrypt after clicking Unlock."
+  de: "Gib dein Passwort nach dem Klick auf Entsperren in VeraCrypt ein."
 password:
   en: "Password"
   de: "Passwort"

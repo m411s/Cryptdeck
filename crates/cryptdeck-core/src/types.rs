@@ -35,6 +35,15 @@ pub struct MountRequest {
 impl MountRequest {
     /// Check the request for problems that can be caught before running anything.
     pub fn validate(&self) -> Result<()> {
+        self.validate_input(false)
+    }
+
+    /// VeraCrypt for Windows collects the password after validation.
+    pub fn validate_for_prompt(&self) -> Result<()> {
+        self.validate_input(true)
+    }
+
+    fn validate_input(&self, prompt: bool) -> Result<()> {
         if self.volume.as_os_str().is_empty() {
             return Err(Error::InvalidInput(t!("validate.choose_volume").into()));
         }
@@ -56,7 +65,7 @@ impl MountRequest {
             }
         }
         let password = self.password.expose_secret();
-        if password.is_empty() && self.keyfiles.is_empty() {
+        if !prompt && password.is_empty() && self.keyfiles.is_empty() {
             return Err(Error::InvalidInput(t!("validate.need_password").into()));
         }
         if password.len() > MAX_PASSWORD_BYTES {
@@ -132,6 +141,7 @@ mod tests {
 
     #[test]
     fn rejects_missing_password_and_keyfiles() {
+        request("").validate_for_prompt().unwrap();
         assert!(error_of(&request("")).contains("password or add"));
     }
 

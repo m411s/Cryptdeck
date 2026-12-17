@@ -31,5 +31,4 @@ Cryptdeck implements no cryptography itself; it drives udisks2/cryptsetup
 or VeraCrypt. Problems in those tools belong with their projects. Problems
 in how Cryptdeck passes passwords, keyfiles or root rights to them are in
 scope. The known limitations listed under
-[Security notes](README.md#security-notes) in the README (for example the
-password on VeraCrypt.exe's command line on Windows) don't need a report.
+[Security notes](README.md#security-notes) in the README don't need a report.

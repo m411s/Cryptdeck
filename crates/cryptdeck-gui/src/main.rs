@@ -242,7 +242,12 @@ impl UnlockForm {
             read_only: self.read_only,
             hidden: self.hidden,
         };
-        request.validate().map_err(|e| e.to_string())?;
+        if cfg!(windows) {
+            request.validate_for_prompt()
+        } else {
+            request.validate()
+        }
+        .map_err(|e| e.to_string())?;
         Ok(request)
     }
 }
@@ -1729,7 +1734,12 @@ impl App {
         .spacing(8)
         .align_y(Alignment::Center);
 
-        let mut form = Column::new().spacing(12).push(password);
+        let mut form = Column::new().spacing(12);
+        form = if cfg!(windows) {
+            form.push(text(t!("windows_prompt")))
+        } else {
+            form.push(password)
+        };
         if let Some(error) = &f.error {
             form = form.push(text(error.as_str()).size(14).style(style::danger_text));
         }

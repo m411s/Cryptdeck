@@ -6,11 +6,7 @@
 //! list comes straight from the driver (`\\.\VeraCrypt`), which reports
 //! each drive letter with the container or device behind it.
 //!
-//! Limitation: VeraCrypt.exe only takes the password as a command-line
-//! argument (`/password`), and programs running as the same user, and
-//! administrators, can read a running program's command line. Monitoring
-//! tools that log process command lines would record it. Passing it to the
-//! driver directly would avoid this; see the README.
+//! VeraCrypt prompts for the password itself. Never put it in process arguments.
 
 // The helpers below are plain Rust so they're unit-tested on every
 // platform, but only the Windows backend uses them.
@@ -65,18 +61,14 @@ pub(crate) fn free_drive_letter(used: u32) -> Option<char> {
 
 /// Arguments for VeraCrypt.exe to mount `req` as `letter`.
 pub(crate) fn mount_args(req: &MountRequest, letter: char) -> Vec<String> {
-    use secrecy::ExposeSecret;
-
     let mut args = vec![
         "/volume".into(),
         req.volume.display().to_string(),
         "/letter".into(),
         letter.to_string(),
-        "/password".into(),
-        req.password.expose_secret().to_string(),
     ];
-    if req.password.expose_secret().is_empty() {
-        // Keyfiles only: let VeraCrypt try an empty password.
+    if !req.keyfiles.is_empty() {
+        // Try keyfiles alone before displaying the native password dialog.
         args.extend(["/tryemptypass".into(), "y".into()]);
     }
     if let Some(pim) = req.pim {
@@ -89,10 +81,10 @@ pub(crate) fn mount_args(req: &MountRequest, letter: char) -> Vec<String> {
         args.extend(["/mountoption".into(), "ro".into()]);
     }
     // Don't cache the password in the driver, don't add the volume to
-    // VeraCrypt's history, show no windows, and exit when done. A hidden
+    // VeraCrypt's history, allow its prompt, and exit when done. A hidden
     // volume needs no flag: VeraCrypt tries its header by itself.
     args.extend(
-        ["/cache", "n", "/history", "n", "/quit", "/silent"]
+        ["/cache", "n", "/history", "n", "/quit"]
             .iter()
             .map(|s| s.to_string()),
     );
@@ -238,7 +230,7 @@ mod imp {
         }
 
         fn mount(&self, request: &MountRequest) -> Result<()> {
-            request.validate()?;
+            request.validate_for_prompt()?;
             let volume = request
                 .volume
                 .canonicalize()
@@ -381,7 +373,24 @@ mod tests {
         let a = mount_args(&req, 'X').join(" ");
         assert_eq!(
             a,
-            r"/volume C:\v.hc /letter X /password pw /pim 7 /keyfile C:\k1 /mountoption ro /cache n /history n /quit /silent"
+            r"/volume C:\v.hc /letter X /tryemptypass y /pim 7 /keyfile C:\k1 /mountoption ro /cache n /history n /quit"
+        );
+    }
+
+    #[test]
+    fn native_prompt_never_receives_a_password_argument() {
+        let req = MountRequest {
+            volume: "volume.hc".into(),
+            mount_point: None,
+            password: SecretString::from("unused-test-value"),
+            pim: None,
+            keyfiles: vec![],
+            read_only: false,
+            hidden: false,
+        };
+        assert_eq!(
+            mount_args(&req, 'X').join(" "),
+            "/volume volume.hc /letter X /cache n /history n /quit"
         );
     }
 

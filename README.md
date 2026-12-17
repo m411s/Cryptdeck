@@ -154,12 +154,7 @@ folder" isn't offered with it.
 
 ### Security notes
 
-- **Windows:** VeraCrypt.exe only accepts the password on its command line,
-  so while it runs (a second or two), other programs running as you, and
-  administrators, could read it, and monitoring tools that log process
-  command lines may record it. On a shared or managed (work) PC, keep this
-  in mind. Passing the password to the VeraCrypt driver directly would avoid
-  it and is on the roadmap.
+- **Windows:** Enter your password in VeraCrypt’s own dialog after clicking Unlock. Cryptdeck does not pass a password on the command line. With keyfiles, VeraCrypt tries them alone first.
 
 - With udisks2, the password goes to the udisks service over the local
   system D-Bus, and Cryptdeck never runs anything as root to unlock or
@@ -301,7 +296,7 @@ workflow artifacts.
 - [ ] Volume creation wizard
 - [ ] macOS
 - [x] Windows: unlock, lock and list through VeraCrypt
-- [ ] Windows: pass the password to the VeraCrypt driver directly, not on VeraCrypt.exe's command line
+- [x] Windows: delegate password entry to VeraCrypt
 
 ## License
 
