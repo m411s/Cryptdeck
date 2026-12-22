@@ -183,7 +183,8 @@ yet. Known limitations are listed below.
   dialog. A dedicated, narrowly scoped helper with its own polkit policy is
   on the roadmap.
 - Before running anything as root, Cryptdeck checks that the `veracrypt`
-  binary and its folder are owned by root and not writable by other users,
+  binary is owned by root and not writable by other users. On Linux it must
+  also be in a system folder such as `/usr/bin`, with root-owned parents,
   so a program running as you can't plant a fake `veracrypt` (for example in
   `~/.local/bin`) and gain root the next time you authenticate. `pkexec` is
   only ever taken from `/usr/bin` or `/bin`, never from your `PATH`.
