@@ -153,11 +153,12 @@ the Flatpak build.
 | [Changelog](CHANGELOG.md) | Changes in each version |
 | [Privacy policy](PRIVACY.md) | What is stored and sent |
 | [Security policy](SECURITY.md) | How to report a vulnerability |
+| [Security review](docs/security-review.md) | Findings, their status and residual risks |
 
 ## Security
 
-See the [security policy](SECURITY.md) to report a vulnerability. This repository doesn't contain a full security review
-yet. Known limitations are listed below.
+See the [security policy](SECURITY.md) to report a vulnerability. The [security review](docs/security-review.md) lists
+fixed and open findings. Known limitations are listed below.
 
 ### Security notes
 
