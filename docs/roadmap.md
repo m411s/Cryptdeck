@@ -23,4 +23,4 @@
 - [x] German translation
 - [x] Flatpak bundle in releases
 - [x] Windows: unlock, lock and list through VeraCrypt
-- [x] Windows: delegate password entry to VeraCrypt (not released yet)
+- [x] Windows: delegate password entry to VeraCrypt (0.4.3)
