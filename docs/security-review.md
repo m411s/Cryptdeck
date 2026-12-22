@@ -1,0 +1,151 @@
+# Security review
+
+**Last reviewed:** 2026-12-22 · **Commit:** `24a08c7` (0.4.3) · **Open findings:** 1 Medium, 2 Low, 4 Info
+
+To report a vulnerability, see the [security policy](../SECURITY.md).
+
+## Scope and limits
+
+Reviewed by reading the code: both crates, the updater, packaging, the Flatpak manifest, the release workflow and the repository settings. Two suspected problems were reproduced in a separate copy (SEC-006 and SEC-010).
+
+Not covered:
+
+- Tests on Windows or macOS, and tests with real volumes. No volume was unlocked and nothing ran as root.
+- VeraCrypt, udisks2, cryptsetup and polkit themselves.
+- The source code of dependencies. The weekly `cargo-deny` check passed on 2026-12-21.
+
+## Threat model
+
+- **Assets:** passwords, keyfiles, the contents of unlocked volumes, root rights, and the list of volumes.
+- **Untrusted input:** volumes and file names from other people, downloads from GitHub, environment variables, and answers from tools and system services.
+- **Attackers:** other users of the computer, someone who supplies a volume, and someone who manipulates a release or a build tool.
+- **Limited protection:** a program already running as the user can usually read the password as it's typed. Cryptdeck should still not make it easier to gain root rights.
+
+## Result
+
+No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. The most important open point is unsigned downloads (SEC-005). SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. Versions up to and including 0.4.2 are still affected, so please update.
+
+## Findings
+
+Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open**, **Fixed**, **Accepted**, **Rejected**. IDs are permanent.
+
+| ID | Finding | Severity | Status | Action | Evidence |
+|---|---|---|---|---|---|
+| [SEC-001](#sec-001-windows-password-on-the-command-line) | Windows password on the command line | Medium | Fixed | Leave password entry to VeraCrypt's own dialog | `16df4eb`, test `native_prompt_never_receives_a_password_argument` |
+| [SEC-002](#sec-002-veracrypt-cli-mounts-allow-setuid-programs) | VeraCrypt CLI mounts allow setuid programs | Medium | Fixed | Mount with `nosuid,nodev` | Tests `mount_args_never_contain_password`, `mount_args_defaults_avoid_prompts` |
+| [SEC-003](#sec-003-automatic-locking-fails-with-the-veracrypt-cli) | Automatic locking fails with the VeraCrypt CLI | Medium | Fixed | Show automatic locking as unavailable with this backend | Tests `does_not_watch_when_locking_needs_a_password`, `locks_unattended_only_without_a_password_dialog` |
+| [SEC-004](#sec-004-release-build-runs-an-unverified-download) | Release build runs an unverified download | Medium | Fixed | Pin appimagetool and the AppImage runtime by version and SHA-256 | `build-appimage.sh`; a wrong checksum stops the build |
+| [SEC-005](#sec-005-downloads-are-not-signed) | Downloads are not signed | Medium | Open | Add build provenance, enable immutable releases, then verify a signature in the updater | `update.rs` `install_to`, no attestations for 0.4.3 |
+| [SEC-006](#sec-006-root-ownership-check-can-be-deceived) | Root ownership check can be deceived | Low | Fixed | Accept `veracrypt` only from fixed system folders | Tests `trusts_only_the_system_program_folders`, `refuses_root_owned_files_elsewhere`; FUSE image now refused |
+| [SEC-007](#sec-007-update-can-replace-another-apps-appimage) | Update can replace another app's AppImage | Low | Fixed | Use `APPIMAGE` only when Cryptdeck runs from that AppImage | Test `only_our_own_appimage_counts` |
+| [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Open | Create the config folder with mode 0700 and files with 0600 | `store.rs` `write_atomic`, `update.rs` `append_log` |
+| [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Open | Wipe the copies Cryptdeck controls and turn off core dumps | `udisks.rs` `mount` |
+| [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Open | Read the list from the end of the line | `veracrypt.rs` `parse_list_line`, reproduced with a unit test |
+| [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Open | Compile them only for tests | `udisks.rs` `connect`, `autolock.rs` `connect` |
+| [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
+| [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Open | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-22 |
+
+### SEC-001: Windows password on the command line
+
+Up to and including 0.4.2, Cryptdeck starts VeraCrypt.exe with `/password <password>`. While VeraCrypt runs, other programs of the same user and administrators can read the command line. Tools that log process command lines may store the password permanently.
+
+**Fix (0.4.3):** VeraCrypt's own dialog asks for the password, and Cryptdeck never receives it. The arguments are tested. This review doesn't include a test on a real Windows system. If you used 0.4.2 or older on a shared or monitored PC, consider changing the volume password.
+
+### SEC-002: VeraCrypt CLI mounts allow setuid programs
+
+In 0.4.2, the VeraCrypt CLI backend mounts as root through `pkexec` and passes no file system options. VeraCrypt adds none for file systems with Unix permissions, such as ext4. A volume prepared by someone else can therefore contain a setuid-root program or a device node. Any local program that runs it after the volume is unlocked gets root rights. The udisks2 backend is not affected in its default configuration, because udisks2 mounts with `nosuid` and `nodev`.
+
+**Fix (0.4.3):** Cryptdeck always passes `--fs-options=nosuid,nodev` on Linux. The arguments are tested; a mount with a prepared volume is not.
+
+### SEC-003: Automatic locking fails with the VeraCrypt CLI
+
+With the VeraCrypt CLI backend, locking runs through `pkexec`, and polkit's default (`auth_admin`) asks for an administrator password every time. When the computer goes to sleep or the screen locks, nobody can answer. logind only delays sleep for a few seconds, so the volumes stay unlocked and their keys stay in memory. In 0.4.2, settings still show the option as available and on by default for sleep.
+
+**Fix (0.4.3):** With this backend, settings show automatic locking as unavailable and explain why, and Cryptdeck no longer opens a password dialog when the screen locks or the computer goes to sleep. Volumes must be locked by hand until the planned polkit helper exists. If the sleep inhibitor can't be taken, settings say so.
+
+### SEC-004: Release build runs an unverified download
+
+Up to 0.4.2, the release workflow downloads `appimagetool` and the AppImage runtime from the moving `continuous` releases. It logs their checksums but doesn't compare them, because no `*_SHA256` variable is set. The tool runs in the job that also produces the .deb and the tarball, and the runtime becomes part of every AppImage. A manipulated upstream file would reach users with a valid entry in `SHA256SUMS.txt`.
+
+**Fix (0.4.3):** The build script uses appimagetool 1.9.1 and runtime 20251108 with fixed checksums and stops if one differs. Other architectures need local copies of both files.
+
+### SEC-005: Downloads are not signed
+
+The updater takes the package and `SHA256SUMS.txt` from the same GitHub release. The checksum detects damaged downloads, but not a release changed by someone with access to the GitHub account or a token with write access. Releases can be changed afterwards (immutable releases are off), and there are no attestations. The HTTP client also doesn't enforce HTTPS for redirects.
+
+**Recommendation:** Attest the packages with `actions/attest-build-provenance`, enable immutable releases and set `https_only(true)`. Signing with a key kept outside GitHub, checked by the updater, closes the gap for automatic updates.
+
+### SEC-006: Root ownership check can be deceived
+
+Before running `veracrypt` as root, Cryptdeck 0.4.2 checks the owner of the file and its folder. It doesn't check the folders above or the type of file system. A FUSE image mounted by a normal user can claim that its files belong to root, and the check then accepts them. This was reproduced. Such a program could swap the file while the password dialog is open, so that `pkexec` runs something else. That second step was not tested. An attacker needs to run programs as the user already and to influence `PATH` or `CRYPTDECK_VERACRYPT`, and the user must enter the administrator password.
+
+**Fix (0.4.3):** On Linux, `veracrypt` runs as root only directly from `/usr/bin`, `/usr/sbin`, `/usr/local/bin`, `/usr/local/sbin`, `/bin` or `/sbin`, and every parent folder must belong to root and not be writable by others. The FUSE image from the review is refused. macOS still checks only the file and its folder; this matters only when Cryptdeck itself runs as root.
+
+### SEC-007: Update can replace another app's AppImage
+
+Cryptdeck 0.4.2 trusts the `APPIMAGE` environment variable. Programs started from another AppImage, for example a terminal, inherit it. If Cryptdeck from the .deb or tarball is started that way, **Update now** overwrites the other app's file. At every start, Cryptdeck also deletes files next to it that end in `.old`, `.new` or `.download`, and **Start at login** points to the wrong program. Found in the code, not reproduced with a release build.
+
+**Fix (0.4.3):** The updater, the cleanup at start and **Start at login** use `APPIMAGE` only when the running program lies inside `APPDIR`. Checked with inherited variables: the other app's files stay untouched.
+
+### SEC-008: Volume list may be readable by other users
+
+`volumes.json` and `update.log` get the default permissions of the system. Where home and `~/.config` are open to others, other local users can see which files are encrypted volumes. Passwords are not affected.
+
+**Recommendation:** Set the permissions explicitly and tighten existing files at start.
+
+### SEC-009: Password and keyfile copies stay in memory
+
+The README names only the copy in iced's text input. With udisks2 there are more: the contents of keyfiles are copied into plain vectors, and the D-Bus message contains the password and the keyfiles. None of them are wiped. They can end up in swap space or in a core dump after a crash.
+
+**Recommendation:** Wipe the keyfile copies, disable core dumps (`PR_SET_DUMPABLE`) and name the D-Bus copy in the security notes. Copies inside zbus may not be avoidable.
+
+### SEC-010: Volume list of the VeraCrypt CLI can be misread
+
+A volume path that contains ` /dev/` is split at the wrong place. Cryptdeck then shows a wrong volume and folder, and **Open** and **Lock** act on the wrong path. **Lock all** is not affected.
+
+**Recommendation:** Search for `/dev/mapper/veracrypt` from the end and add a test.
+
+### SEC-011: Test switches work in release builds
+
+`CRYPTDECK_UDISKS_BUS=session` sends the password to a service on the session bus, which any program of the user can provide. `CRYPTDECK_LOGIN1_BUS` does the same for lock events. An attacker who can set these variables usually has other ways to get the password.
+
+**Recommendation:** Limit both variables to debug builds.
+
+### SEC-012: Flatpak has write access to the home folder
+
+`--filesystem=home` lets a compromised Cryptdeck change files such as `~/.bashrc` and so leave the sandbox. Write access is needed for volumes, but not for the whole home folder.
+
+**Recommendation:** Check whether the file chooser portal and the document store work with `LoopSetup`.
+
+### SEC-013: GitHub accepts any action
+
+All actions in the workflows are pinned to commits today. The repository settings don't enforce it (`allowed_actions: all`, `sha_pinning_required: false`).
+
+**Recommendation:** Allow only the actions in use and require SHA pinning in the settings.
+
+## Existing controls
+
+- Linux: the password goes to VeraCrypt through standard input or to udisks2 over the system bus, never through arguments.
+- Programs are started with argument lists. The only shell command is fixed and contains no user input.
+- `pkexec` is only used from `/usr/bin` or `/bin`.
+- Passwords in Cryptdeck's own types are wiped when dropped and hidden in debug output. Closing the window to the tray drops a half-typed password.
+- Updates use HTTPS with the system's certificates, compare SHA-256 before installing, accept only newer versions and restore the old file if replacing fails.
+- Input is checked for length, line breaks, PIM range and commas in keyfile names.
+- Workflows have read-only rights by default, pin actions to commits and pass input through environment variables. Dependencies are checked for known vulnerabilities, licences and sources.
+- Secret scanning, push protection and private vulnerability reporting are on.
+
+## Residual risks
+
+These are documented limits, not formally accepted.
+
+- Opening the outer volume without hidden volume protection can destroy data in a hidden volume. Protection is on the [roadmap](roadmap.md).
+- Volumes stay unlocked after quitting Cryptdeck.
+- Direct pushes to `main` are possible, and a changed version number there starts a release.
+
+## History
+
+| Date | Scope | Commit |
+|---|---|---|
+| 2026-12-22 | Initial review | `f0a4015` |
+| 2026-12-22 | SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 fixed | `1cab330` |
+| 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
