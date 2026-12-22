@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 10 December 2026*
+*Last updated: 2026-12-22*
 
 Cryptdeck is an open-source desktop app for VeraCrypt volumes. It's a
 volunteer project, not a company, and it has no servers of its own.
@@ -14,7 +14,7 @@ volunteer project, not a company, and it has no servers of its own.
   Settings.
 - **Cryptdeck never saves passwords, PIMs or keyfile contents.** They're
   only kept in memory to unlock a volume, and wiped once it's unlocked
-  (with one limit, see "Security notes" in the README).
+  (with one limit, see [Security notes](README.md#security-notes) in the README).
 - **Everything Cryptdeck stores stays on your computer.**
 
 ## What Cryptdeck stores
@@ -40,7 +40,8 @@ own computer, and nowhere else:
 | --- | --- |
 | udisks2 (Linux) | Over the local system D-Bus to the udisks service. |
 | VeraCrypt CLI (Linux, macOS) | On VeraCrypt's standard input. |
-| Windows | Entered directly in the VeraCrypt dialog. Cryptdeck does not receive it. |
+| Windows, up to and including 0.4.2 | On VeraCrypt.exe's command line, which other programs on the same PC can briefly see (see [Security notes](README.md#security-notes)). |
+| Windows, not released yet | Entered directly in the VeraCrypt dialog. Cryptdeck does not receive it. |
 
 ## Update checks
 

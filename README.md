@@ -19,7 +19,7 @@ A cross-platform desktop GUI for VeraCrypt volumes, written in Rust with
 > you've forgotten. Cryptdeck is an independent project, not made, endorsed
 > or supported by IDRIX or the VeraCrypt project.
 
-## Using Cryptdeck
+## Quick start
 
 1. On Linux, Cryptdeck uses your system's disk service (udisks2), so you
    don't need VeraCrypt. Many distributions (Ubuntu, Debian, Fedora) ship
@@ -55,16 +55,6 @@ Flatpak sandbox) and can read volume files in your home folder and on
 removable drives under `/media` and `/run/media`. Unlocking whole
 partitions or drives (`/dev/…`) isn't available in the Flatpak.
 
-To build it yourself: `packaging/flatpak/build.sh` (add `--bundle` for a
-`.flatpak` file).
-
-**Publishing on Flathub** needs the repository to be public. Then fork
-[flathub/flathub](https://github.com/flathub/flathub), add the manifest
-from `packaging/flatpak/` with a `git` source pointing at a release tag
-instead of `type: dir`, plus the generated `cargo-sources.json`, and open
-a pull request. Flathub's reviewers check the permissions in the manifest;
-each one has a comment explaining why it's needed.
-
 ### udisks2 setup (Linux)
 
 A VeraCrypt volume has no visible header: without the password it looks
@@ -82,33 +72,9 @@ sudo systemctl restart udisks2
 Restarting udisks2 doesn't unmount anything. The Flatpak can't make this
 change from inside its sandbox, so there you'll need the commands above.
 
-### Languages
+## Usage
 
-Cryptdeck is available in English and German, and follows your system
-language (set `CRYPTDECK_LANG=de` or `en` to choose). To add a language,
-add its code next to `en` and `de` under every key in
-`crates/cryptdeck-gui/locales/app.yml` and
-`crates/cryptdeck-core/locales/core.yml`. A test fails if any text used by
-the app is missing in a language.
-
-### Automatic locking (Linux)
-
-Under **Settings**, Cryptdeck can lock all volumes when the computer goes to
-sleep (on by default) or when the screen locks (off by default). It asks the
-system to wait a moment before sleeping, locks the volumes, then lets it
-sleep. This works while the window is closed, as long as Cryptdeck is
-running in the tray. Volumes with files still open can't be locked; you'll
-see a message if that happens. It needs systemd-logind, which almost every
-Linux distribution uses.
-
-### System tray (Linux)
-
-On desktops with a system tray, Cryptdeck adds an icon there. Its menu
-unlocks, opens and locks your volumes, and closing the window keeps
-Cryptdeck running in the tray; choose **Quit Cryptdeck** from the menu to
-exit. KDE, Xfce, Cinnamon, MATE and Ubuntu's GNOME show it out of the box.
-On other GNOME setups, install the "AppIndicator and KStatusNotifierItem
-Support" extension. Without a tray, closing the window quits as usual.
+See the [user guide](docs/usage.md) for languages, automatic locking, the system tray, updates and settings.
 
 ### Privacy
 
@@ -118,44 +84,88 @@ update check, which asks GitHub for the latest release (you can turn it off
 in Settings). It remembers only where your volumes are and your settings, on
 your computer. See [PRIVACY.md](PRIVACY.md).
 
-### Updates
-
-Cryptdeck checks GitHub for a new release shortly after it starts and every
-six hours. When there is one, it shows a banner. The AppImage, the Linux
-tarball and the Windows zip can update themselves: **Update now** downloads
-the new version, checks it against the release's `SHA256SUMS.txt`, swaps it
-in and restarts Cryptdeck (unlocked volumes stay unlocked). The .deb and the
-macOS app link to the release page instead. The Flatpak doesn't check:
-Flatpak updates it.
-
-If a check or an update fails, the reason is also written to `update.log`
-in the config folder (`~/.config/cryptdeck` on Linux).
-
 ## How it works
 
-Cryptdeck doesn't implement any cryptography. It drives an existing, audited
-tool as a separate process:
+Cryptdeck doesn't implement any cryptography. It drives udisks2 or VeraCrypt as a separate process. See
+[Architecture](docs/architecture.md) for the backends and their status on each platform.
 
-| Platform | Backend | Status |
-| --- | --- | --- |
-| Linux | udisks2 (the service behind GNOME Disks and KDE's file manager), which uses `cryptsetup`; no VeraCrypt install needed | Default when udisks 2.9+ is running; needs [one-time setup](#udisks2-setup-linux) on some distributions |
-| Linux | `veracrypt --text` CLI, password passed on stdin | Fallback |
-| macOS | `veracrypt --text` CLI | Planned (should need little work) |
-| Windows | `VeraCrypt.exe` to unlock and lock; the VeraCrypt driver to list unlocked volumes | New: needs VeraCrypt installed |
+## Development
 
-Each backend implements the `Backend` trait in `cryptdeck-core`, and the GUI
-only talks to that trait.
+You need Rust 1.85 or newer.
 
-With udisks2, volumes are mounted as you, under `/run/media/<you>`, like a
-USB stick, so you can write to them. Your desktop's polkit rules decide
-whether an admin password is needed; for your own container files it
-usually isn't. udisks always chooses the mount folder, so "Unlock to
-folder" isn't offered with it.
+```bash
+cargo build --release
+```
+
+On Linux you need VeraCrypt (the console or GUI build) and polkit (`pkexec`)
+installed.
+
+### Trying it without VeraCrypt
+
+The mock backend keeps everything in memory. It accepts any existing file as
+a volume, and the password is `test`:
+
+```bash
+CRYPTDECK_BACKEND=mock cargo run
+```
+
+The [user guide](docs/usage.md#environment-variables) lists all environment variables.
+
+### Translations
+
+To add a language,
+add its code next to `en` and `de` under every key in
+`crates/cryptdeck-gui/locales/app.yml` and
+`crates/cryptdeck-core/locales/core.yml`. A test fails if any text used by
+the app is missing in a language.
+
+### Dependency checks
+
+Every push, and a weekly scheduled run, checks the Rust dependencies with
+[cargo-deny](https://embarkstudios.github.io/cargo-deny/) against
+`deny.toml`: known vulnerabilities (RustSec), yanked crates, licenses, and
+crate sources. Run it locally with `cargo deny check`. GitHub Actions are
+pinned to commit hashes, which Dependabot keeps up to date.
+
+### Layout
+
+```
+crates/
+  cryptdeck-core/   Backend trait, VeraCrypt CLI backend, mock backend
+  cryptdeck-gui/    iced desktop app (binary: cryptdeck)
+assets/             App icon (SVG source and rendered PNG, ICO, RGBA)
+packaging/          AppImage, macOS .app/.dmg, and release notes
+```
+
+## Releases
+
+Changes are listed in the [changelog](CHANGELOG.md). See [Releases](docs/deployment.md) for publishing a version and
+the Flatpak build.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [User guide](docs/usage.md) | Languages, locking, tray, updates and settings |
+| [Architecture](docs/architecture.md) | Backends and platform support |
+| [Releases](docs/deployment.md) | Publishing a version, Flatpak and licence notices |
+| [Roadmap](docs/roadmap.md) | Planned and completed work |
+| [Changelog](CHANGELOG.md) | Changes in each version |
+| [Privacy policy](PRIVACY.md) | What is stored and sent |
+| [Security policy](SECURITY.md) | How to report a vulnerability |
+
+## Security
+
+See the [security policy](SECURITY.md) to report a vulnerability. This repository doesn't contain a full security review
+yet. Known limitations are listed below.
 
 ### Security notes
 
-- **Windows:** Enter your password in VeraCrypt’s own dialog after clicking Unlock. Cryptdeck does not pass a password on the command line. With keyfiles, VeraCrypt tries them alone first.
-
+- **Windows, up to and including 0.4.2:** Cryptdeck passes the password on VeraCrypt.exe's command line. While it runs
+  (a second or two), other programs running as you, and administrators, can read it, and monitoring tools that log
+  process command lines may record it. Keep this in mind on a shared or managed (work) PC.
+- **Windows, not released yet:** you enter the password in VeraCrypt's own dialog after clicking **Unlock**. Cryptdeck
+  doesn't receive it and never puts it on the command line. With keyfiles, VeraCrypt tries them alone first.
 - With udisks2, the password goes to the udisks service over the local
   system D-Bus, and Cryptdeck never runs anything as root to unlock or
   lock. The only exception is the one-time **Turn on VeraCrypt support**,
@@ -178,127 +188,7 @@ folder" isn't offered with it.
   `~/.local/bin`) and gain root the next time you authenticate. `pkexec` is
   only ever taken from `/usr/bin` or `/bin`, never from your `PATH`.
 
-## Building
-
-You need Rust 1.85 or newer.
-
-```bash
-cargo build --release
-```
-
-On Linux you need VeraCrypt (the console or GUI build) and polkit (`pkexec`)
-installed.
-
-### Trying it without VeraCrypt
-
-The mock backend keeps everything in memory. It accepts any existing file as
-a volume, and the password is `test`:
-
-```bash
-CRYPTDECK_BACKEND=mock cargo run
-```
-
-### Environment variables
-
-| Variable | Effect |
-| --- | --- |
-| `CRYPTDECK_BACKEND=udisks`, `veracrypt` or `mock` | Force a backend (`mock` is an in-memory demo) |
-| `CRYPTDECK_VERACRYPT=/path/to/veracrypt` | Use a specific `veracrypt` binary (it must be root-owned to mount) |
-| `CRYPTDECK_THEME=light` or `dark` | Use light or dark for this run, whatever is picked in the app |
-| `CRYPTDECK_LANG=de` or `en` | Override the system language |
-| `CRYPTDECK_CONFIG_DIR=/path` | Keep the saved volume list somewhere else |
-
-The saved volume list is `volumes.json` in your config folder:
-`~/.config/cryptdeck` on Linux, `~/Library/Application Support/cryptdeck`
-on macOS, and `%APPDATA%\cryptdeck` on Windows.
-
-## Dependency checks
-
-Every push, and a weekly scheduled run, checks the Rust dependencies with
-[cargo-deny](https://embarkstudios.github.io/cargo-deny/) against
-`deny.toml`: known vulnerabilities (RustSec), yanked crates, licenses, and
-crate sources. Run it locally with `cargo deny check`. GitHub Actions are
-pinned to commit hashes, which Dependabot keeps up to date.
-
-## Layout
-
-```
-crates/
-  cryptdeck-core/   Backend trait, VeraCrypt CLI backend, mock backend
-  cryptdeck-gui/    iced desktop app (binary: cryptdeck)
-assets/             App icon (SVG source and rendered PNG, ICO, RGBA)
-packaging/          AppImage, macOS .app/.dmg, and release notes
-```
-
-## Releasing
-
-**One click (recommended):** open **Actions → Bump version and release →
-Run workflow**, pick `patch` (0.1.0 → 0.1.1), `minor` (0.1.0 → 0.2.0) or
-`major` (0.1.0 → 1.0.0), and choose **Run workflow**. It updates the version
-in `Cargo.toml` and `Cargo.lock`, commits that to `main`, then builds and
-publishes the release.
-
-The one-click workflow also adds the release to the Flatpak metadata
-(`packaging/flatpak/io.github.m411s.Cryptdeck.metainfo.xml`). When bumping
-by hand, add a `<release>` entry there too; the release build warns if
-it's missing.
-
-**Automatic:** when a push to `main` changes the version in `Cargo.toml` to
-one that hasn't been released, the release is built and published by
-itself. Run `cargo build` after editing the version, so `Cargo.lock` is
-updated too, and commit both.
-
-**By hand:** run the **Release** workflow from the Actions tab and enter the
-current version, or push a matching tag:
-
-```bash
-git tag -a v0.2.0 -m "Cryptdeck 0.2.0"
-```
-
-```bash
-git push origin v0.2.0
-```
-
-Each release has these files and a `SHA256SUMS.txt`:
-
-| File | Notes |
-| --- | --- |
-| `Cryptdeck-<version>-x86_64.AppImage` | Linux, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later) |
-| `cryptdeck-<version>-linux-x86_64.tar.gz` | Linux, plain binary |
-| `Cryptdeck-<version>-macos-universal.dmg` | macOS 11+, Apple Silicon and Intel, ad-hoc signed |
-| `Cryptdeck-<version>-windows-x86_64.zip` | Windows 10+, unsigned |
-| `Cryptdeck-<version>-x86_64.flatpak` | Linux, Flatpak (freedesktop 25.08 runtime) |
-
-The version must match `Cargo.toml` and must not have been released before,
-or the workflow stops before building. A version with a hyphen
-(`0.2.0-beta.1`) is published as a pre-release. Running the workflow without
-a version, or pushing changes to `packaging/`, `assets/` or the workflow
-itself, runs the same builds without publishing and leaves the files as
-workflow artifacts.
-
-## Roadmap
-
-- [x] List, mount and dismount (Linux, VeraCrypt CLI)
-- [x] PIM, keyfiles, read-only mounts
-- [x] Remembered volumes, drag and drop, plain-language errors
-- [x] Release builds: AppImage, macOS .dmg, Windows .zip
-- [ ] VeraCrypt CLI fallback: polkit helper with a restricted policy instead of a raw `pkexec veracrypt`
-- [x] udisks2 backend (no VeraCrypt or root needed on Linux; volumes owned by you)
-- [ ] Hidden volume protection
-- [x] System tray (Linux)
-- [x] Lock on sleep and screen lock (Linux)
-- [x] Hidden volumes
-- [x] German translation
-- [x] Flatpak bundle in releases
-- [ ] Flathub (needs the repository to be public)
-- [ ] System tray (macOS, Windows)
-- [ ] Developer ID signing and notarization (macOS), code signing (Windows)
-- [ ] Volume creation wizard
-- [ ] macOS
-- [x] Windows: unlock, lock and list through VeraCrypt
-- [x] Windows: delegate password entry to VeraCrypt
-
-## License
+## Licence
 
 Licensed under either of
 
@@ -314,14 +204,7 @@ not apply to it.
 The downloads also contain the open-source Rust crates Cryptdeck is built
 from. Their licenses and notices are in `THIRD-PARTY-LICENSES.html`, which
 comes with every download (in the AppImage and Flatpak under
-`share/licenses/`, on macOS in `Cryptdeck.app/Contents/Resources`). It's
-generated from `Cargo.lock` with
-[cargo-about](https://embarkstudios.github.io/cargo-about/):
-
-```bash
-cargo install --locked cargo-about --features cli
-cargo about generate --locked --fail packaging/about.hbs -o THIRD-PARTY-LICENSES.html
-```
+`share/licenses/`, on macOS in `Cryptdeck.app/Contents/Resources`).
 
 "VeraCrypt" is a name of IDRIX, used here only to say what Cryptdeck works
 with. Cryptdeck is not affiliated with or endorsed by IDRIX or the
