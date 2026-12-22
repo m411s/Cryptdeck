@@ -1,3 +1,5 @@
 # Public keys that sign Cryptdeck's releases: the main key and a spare one.
 # Made by packaging/new-signing-keys.sh. Cryptdeck's updater accepts only
 # releases signed by one of them. Format: ALLOWED SIGNERS in ssh-keygen(1).
+release@cryptdeck namespaces="cryptdeck-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIY2CnQtBLwqGOqE41Tv/8w2uO2aEiwRwvligtl6iGuw cryptdeck-release
+release@cryptdeck namespaces="cryptdeck-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZaQFKMFyBx6lyLNjamL5TD5hHQRUG4XtGGD1c83i4y cryptdeck-release-spare
