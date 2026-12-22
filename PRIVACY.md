@@ -41,7 +41,7 @@ own computer, and nowhere else:
 | udisks2 (Linux) | Over the local system D-Bus to the udisks service. |
 | VeraCrypt CLI (Linux, macOS) | On VeraCrypt's standard input. |
 | Windows, up to and including 0.4.2 | On VeraCrypt.exe's command line, which other programs on the same PC can briefly see (see [Security notes](README.md#security-notes)). |
-| Windows, not released yet | Entered directly in the VeraCrypt dialog. Cryptdeck does not receive it. |
+| Windows, from 0.4.3 | Entered directly in the VeraCrypt dialog. Cryptdeck does not receive it. |
 
 ## Update checks
 

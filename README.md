@@ -164,7 +164,7 @@ yet. Known limitations are listed below.
 - **Windows, up to and including 0.4.2:** Cryptdeck passes the password on VeraCrypt.exe's command line. While it runs
   (a second or two), other programs running as you, and administrators, can read it, and monitoring tools that log
   process command lines may record it. Keep this in mind on a shared or managed (work) PC.
-- **Windows, not released yet:** you enter the password in VeraCrypt's own dialog after clicking **Unlock**. Cryptdeck
+- **Windows, from 0.4.3:** you enter the password in VeraCrypt's own dialog after clicking **Unlock**. Cryptdeck
   doesn't receive it and never puts it on the command line. With keyfiles, VeraCrypt tries them alone first.
 - With udisks2, the password goes to the udisks service over the local
   system D-Bus, and Cryptdeck never runs anything as root to unlock or

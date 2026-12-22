@@ -3,6 +3,8 @@
 > your files and of each volume's header (VeraCrypt: Tools → Backup Volume
 > Header). Not affiliated with or endorsed by IDRIX or the VeraCrypt project.
 
+See the [changelog](https://github.com/m411s/Cryptdeck/blob/main/CHANGELOG.md) for what changed.
+
 ## Downloads
 
 On Linux, Cryptdeck uses your system's disk service (udisks2), so VeraCrypt
