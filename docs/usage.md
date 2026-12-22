@@ -35,8 +35,9 @@ Support" extension. Without a tray, closing the window quits as usual.
 Cryptdeck checks GitHub for a new release shortly after it starts and every
 six hours. When there is one, it shows a banner. The AppImage, the Linux
 tarball and the Windows zip can update themselves: **Update now** downloads
-the new version, checks it against the release's `SHA256SUMS.txt`, swaps it
-in and restarts Cryptdeck (unlocked volumes stay unlocked). The .deb and the
+the new version, checks that the maintainer signed it, swaps it in and
+restarts Cryptdeck (unlocked volumes stay unlocked). If the signature is
+missing or wrong, Cryptdeck keeps the current version and says so. The .deb and the
 macOS app link to the release page instead. The Flatpak doesn't check:
 Flatpak updates it.
 

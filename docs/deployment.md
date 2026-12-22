@@ -10,11 +10,16 @@ workflows don't do this. Also update the places marked "not released yet" in the
 
 ## Publish a release
 
+A release takes two steps: GitHub builds it as a draft, then you sign and publish it on your own computer. Users see
+nothing until the second step.
+
+### 1. Build the draft
+
 **One click (recommended):** open **Actions → Bump version and release →
 Run workflow**, pick `patch` (0.1.0 → 0.1.1), `minor` (0.1.0 → 0.2.0) or
 `major` (0.1.0 → 1.0.0), and choose **Run workflow**. It updates the version
-in `Cargo.toml` and `Cargo.lock`, commits that to `main`, then builds and
-publishes the release.
+in `Cargo.toml` and `Cargo.lock`, commits that to `main`, then builds the
+draft.
 
 The one-click workflow also adds the release to the Flatpak metadata
 (`packaging/flatpak/io.github.m411s.Cryptdeck.metainfo.xml`). When bumping
@@ -22,8 +27,7 @@ by hand, add a `<release>` entry there too; the release build warns if
 it's missing.
 
 **Automatic:** when a push to `main` changes the version in `Cargo.toml` to
-one that hasn't been released, the release is built and published by
-itself. Run `cargo build` after editing the version, so `Cargo.lock` is
+one that hasn't been released, the draft is built by itself. Run `cargo build` after editing the version, so `Cargo.lock` is
 updated too, and commit both.
 
 **By hand:** run the **Release** workflow from the Actions tab and enter the
@@ -37,7 +41,24 @@ git tag -a v0.2.0 -m "Cryptdeck 0.2.0"
 git push origin v0.2.0
 ```
 
-Each release has these files and a `SHA256SUMS.txt`:
+### 2. Sign and publish
+
+You need the signing key and a [GitHub CLI](https://cli.github.com) from version 2.49.
+
+```bash
+packaging/sign-release.sh 0.2.0 /path/to/cryptdeck-release
+```
+
+The script downloads the draft, compares the checksums and checks that the release workflow built every file. It then
+shows the commits, asks for confirmation and your key's passphrase, signs `SHA256SUMS.txt` and publishes the release.
+Use an up-to-date checkout of `main` that you trust.
+
+Don't publish a draft on GitHub's website. Without a signature, Cryptdeck refuses the update, and published releases
+can't be changed any more (immutable releases). If it happens, release a new version.
+
+### Files
+
+Each release has these files, a `SHA256SUMS.txt` and its signature `SHA256SUMS.txt.sig`:
 
 | File | Notes |
 | --- | --- |
@@ -49,7 +70,7 @@ Each release has these files and a `SHA256SUMS.txt`:
 
 The version must match `Cargo.toml` and must not have been released before,
 or the workflow stops before building. A version with a hyphen
-(`0.2.0-beta.1`) is published as a pre-release. Running the workflow without
+(`0.2.0-beta.1`) becomes a pre-release. Running the workflow without
 a version, or pushing changes to `packaging/`, `assets/` or the workflow
 itself, runs the same builds without publishing and leaves the files as
 workflow artifacts.
@@ -62,7 +83,16 @@ In the download folder, check the files against the release's checksums:
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
-Releases after 0.4.4 have a signed build provenance. It shows that the release workflow in this repository built the
+Releases after 0.4.4 are signed. Get
+[`release-signers`](https://raw.githubusercontent.com/m411s/Cryptdeck/main/packaging/release-signers), then check the
+signature of the checksums:
+
+```bash
+ssh-keygen -Y verify -f release-signers -I release@cryptdeck -n cryptdeck-release \
+  -s SHA256SUMS.txt.sig < SHA256SUMS.txt
+```
+
+They also have a signed build provenance. It shows that the release workflow in this repository built the
 file. With the [GitHub CLI](https://cli.github.com):
 
 ```bash
@@ -70,8 +100,24 @@ gh attestation verify Cryptdeck-<version>-x86_64.AppImage --repo m411s/Cryptdeck
   --signer-workflow m411s/Cryptdeck/.github/workflows/release.yml
 ```
 
-This doesn't protect against someone who can change the code or the workflow in this repository. Cryptdeck's own updater
-doesn't check the provenance yet, only `SHA256SUMS.txt`.
+The provenance doesn't protect against someone who can change the code or the workflow in this repository. The
+signature does, because its key isn't on GitHub. Cryptdeck's own updater checks the signature.
+
+## Signing keys
+
+The updater trusts the two keys in `packaging/release-signers`: a main key and a spare one. They were made once with:
+
+```bash
+packaging/new-signing-keys.sh <folder for the main key> <folder for the spare key>
+```
+
+- Keep both private keys off GitHub, each with its own passphrase and a backup. Keep the spare key away from the
+  computer you work on.
+- **Main key lost:** sign with the spare key. Put a new spare key into `packaging/release-signers` in that release.
+- **A key was stolen:** remove its line, add a new one and release with the other key. Copies that haven't updated yet
+  still trust the stolen key.
+- **Both keys lost:** installed copies can't update themselves any more. Users have to download the next version by
+  hand.
 
 ## Flatpak
 

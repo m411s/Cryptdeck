@@ -5,6 +5,8 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
+- **Security:** updates are signed with a key that isn't stored on GitHub. Cryptdeck installs an update only if the
+  signature is right.
 - **Security:** downloads have a signed build provenance. It shows that GitHub Actions built them from this repository
   ([how to check](docs/deployment.md#check-a-download)).
 - **Security:** the updater refuses redirects to unencrypted addresses.

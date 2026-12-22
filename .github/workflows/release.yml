@@ -1,11 +1,14 @@
 name: Release
 
-# Builds every platform and publishes a GitHub Release when:
+# Builds every platform and prepares a draft GitHub Release when:
 # - another workflow calls it with a version (see bump-version.yml and
 #   auto-release.yml),
 # - you run it from the Actions tab on main and enter a version (it creates
 #   the tag v<version> itself), or
 # - you push a tag like v0.2.0.
+# The draft only goes public once the maintainer has signed it on their own
+# computer with packaging/sign-release.sh: the updater refuses unsigned
+# releases, and the signing key isn't on GitHub.
 # Manual runs without a version, and pushes that touch packaging, do a dry
 # run: the same builds, uploaded as workflow artifacts, nothing published.
 on:
@@ -299,8 +302,10 @@ jobs:
           subject-path: dist/*
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          # Creates the tag on this commit when it doesn't exist yet.
+          # Publishing the draft creates the tag on this commit, if needed.
           tag_name: ${{ needs.version.outputs.tag }}
+          # Unsigned: packaging/sign-release.sh signs and publishes it.
+          draft: true
           target_commitish: ${{ inputs.ref || github.sha }}
           name: Cryptdeck ${{ needs.version.outputs.version }}
           files: dist/*

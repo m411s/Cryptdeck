@@ -1,0 +1,2 @@
+# Signed content: must stay byte for byte the same on Windows too.
+crates/cryptdeck-gui/tests/signature/* -text

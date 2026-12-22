@@ -28,6 +28,9 @@ dirs = "7"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.11"
+# Checking the release's signature (see src/signature.rs).
+base64 = "0.23"
+ring = "0.17"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # System tray over D-Bus (StatusNotifierItem); no GTK needed.
