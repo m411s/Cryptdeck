@@ -34,4 +34,11 @@ pub trait Backend: Send + Sync {
 
     /// Dismount every volume this backend manages.
     fn dismount_all(&self) -> Result<()>;
+
+    /// Whether [`Backend::dismount_all`] works with nobody at the keyboard.
+    /// False when it asks for an admin password: automatic locking would then
+    /// only leave a dialog open while the volumes stay unlocked.
+    fn can_lock_unattended(&self) -> bool {
+        true
+    }
 }

@@ -90,8 +90,8 @@ fn current_install() -> Option<(Package, PathBuf)> {
         return None;
     }
     if cfg!(target_os = "linux") {
-        if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|p| !p.is_empty()) {
-            return Some((Package::AppImage, PathBuf::from(appimage)));
+        if let Some(appimage) = crate::appimage::current() {
+            return Some((Package::AppImage, appimage));
         }
         let exe = std::env::current_exe().ok()?;
         // Installed by a package manager: leave it to the package manager.

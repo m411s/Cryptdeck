@@ -3,6 +3,7 @@
 
 rust_i18n::i18n!("locales", fallback = "en");
 
+mod appimage;
 mod autolock;
 mod autostart;
 mod store;
@@ -143,6 +144,8 @@ struct App {
     /// The same settings, shared with the auto-lock watcher threads.
     autolock: Arc<autolock::Settings>,
     autolock_status: AutoLockStatus,
+    /// The system waits for Cryptdeck before it goes to sleep.
+    sleep_delay: bool,
     show_settings: bool,
     /// A newer release, once a check has found one.
     update: Option<update::Release>,
@@ -164,8 +167,12 @@ enum UpdateStatus {
 
 enum AutoLockStatus {
     Starting,
-    Ready { screen_lock: bool },
+    Ready {
+        screen_lock: bool,
+    },
     Unavailable,
+    /// Locking asks for an admin password, so it can't happen unattended.
+    NeedsPassword,
 }
 
 enum BackendState {
@@ -370,6 +377,7 @@ impl App {
                 settings.lock_on_screen_lock,
             )),
             autolock_status: AutoLockStatus::Starting,
+            sleep_delay: true,
             show_settings: false,
             update: None,
             update_status: UpdateStatus::Idle,
@@ -787,6 +795,14 @@ impl App {
                 autolock::Event::Unavailable(reason) => {
                     eprintln!("cryptdeck: automatic locking unavailable: {reason}");
                     self.autolock_status = AutoLockStatus::Unavailable;
+                    Task::none()
+                }
+                autolock::Event::NeedsPassword => {
+                    self.autolock_status = AutoLockStatus::NeedsPassword;
+                    Task::none()
+                }
+                autolock::Event::SleepDelay(works) => {
+                    self.sleep_delay = works;
                     Task::none()
                 }
                 autolock::Event::Locked {
@@ -1257,6 +1273,11 @@ impl App {
             AutoLockStatus::Unavailable => {
                 (false, false, Some(t!("settings.unavailable").to_string()))
             }
+            AutoLockStatus::NeedsPassword => (
+                false,
+                false,
+                Some(t!("settings.autolock_needs_password").to_string()),
+            ),
         };
         let mut col = column![
             text(t!("settings.autolock")).size(15).font(SEMIBOLD),
@@ -1275,6 +1296,13 @@ impl App {
         .spacing(12);
         if let Some(status) = status {
             col = col.push(text(status).size(12).style(style::muted));
+        }
+        if available && !self.sleep_delay {
+            col = col.push(
+                text(t!("settings.no_sleep_delay"))
+                    .size(12)
+                    .style(style::muted),
+            );
         }
         let startup = column![
             text(t!("settings.startup")).size(15).font(SEMIBOLD),

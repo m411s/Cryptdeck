@@ -22,8 +22,8 @@ error.auth_cancelled:
   en: "Administrator authentication was cancelled"
   de: "Die Administrator-Anmeldung wurde abgebrochen"
 error.untrusted_binary:
-  en: "Refusing to run %{path} as administrator: it and its folder must be owned by root and not writable by other users. Install VeraCrypt system-wide, or point CRYPTDECK_VERACRYPT at a root-owned copy."
-  de: "%{path} wird nicht als Administrator ausgeführt: Die Datei und ihr Ordner müssen root gehören und dürfen für andere Benutzer nicht beschreibbar sein. Installieren Sie VeraCrypt systemweit oder setzen Sie CRYPTDECK_VERACRYPT auf eine Kopie, die root gehört."
+  en: "Refusing to run %{path} as administrator: it must be in a system folder such as /usr/bin or /usr/local/bin, owned by root and not writable by other users. Install VeraCrypt system-wide."
+  de: "%{path} wird nicht als Administrator ausgeführt: Die Datei muss in einem Systemordner wie /usr/bin oder /usr/local/bin liegen, root gehören und darf für andere Benutzer nicht beschreibbar sein. Installieren Sie VeraCrypt systemweit."
 
 validate.choose_volume:
   en: "Choose a volume to unlock"

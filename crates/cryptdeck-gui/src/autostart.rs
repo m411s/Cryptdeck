@@ -30,9 +30,9 @@ mod imp {
     /// The program to start. For an AppImage that's the `.AppImage` file, not
     /// the temporary mount the running copy lives in.
     fn program() -> io::Result<PathBuf> {
-        match std::env::var_os("APPIMAGE") {
-            Some(p) if !p.is_empty() => Ok(PathBuf::from(p)),
-            _ => std::env::current_exe(),
+        match crate::appimage::current() {
+            Some(p) => Ok(p),
+            None => std::env::current_exe(),
         }
     }
 

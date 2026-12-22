@@ -53,6 +53,12 @@ pub enum Event {
         screen_lock: bool,
     },
     Unavailable(String),
+    /// The backend asks for an admin password to lock, so nothing can be
+    /// locked while the user is away.
+    NeedsPassword,
+    /// Whether the system waits for us before it goes to sleep. If not,
+    /// volumes may still be unlocked during sleep.
+    SleepDelay(bool),
     Locked {
         reason: Reason,
         count: usize,
@@ -62,6 +68,10 @@ pub enum Event {
 
 /// Start watching in the background. Results arrive on `events`.
 pub fn start(backend: Arc<dyn Backend>, settings: Arc<Settings>, events: UnboundedSender<Event>) {
+    if !backend.can_lock_unattended() {
+        let _ = events.unbounded_send(Event::NeedsPassword);
+        return;
+    }
     imp::start(backend, settings, events);
 }
 
@@ -157,18 +167,22 @@ mod imp {
     }
 
     /// Ask logind to delay sleep until we release the returned descriptor.
-    fn take_inhibitor(manager: &Proxy) -> Option<OwnedFd> {
-        manager
-            .call(
-                "Inhibit",
-                &(
-                    "sleep",
-                    "Cryptdeck",
-                    "Locking encrypted volumes before sleep",
-                    "delay",
-                ),
-            )
-            .ok()
+    /// Reports whether that worked.
+    fn take_inhibitor(manager: &Proxy, events: &UnboundedSender<Event>) -> Option<OwnedFd> {
+        let inhibitor: zbus::Result<OwnedFd> = manager.call(
+            "Inhibit",
+            &(
+                "sleep",
+                "Cryptdeck",
+                "Locking encrypted volumes before sleep",
+                "delay",
+            ),
+        );
+        if let Err(e) = &inhibitor {
+            eprintln!("cryptdeck: couldn't delay sleep: {e}");
+        }
+        let _ = events.unbounded_send(Event::SleepDelay(inhibitor.is_ok()));
+        inhibitor.ok()
     }
 
     fn watch_sleep(
@@ -180,7 +194,7 @@ mod imp {
         let manager = manager(conn)?;
         // Subscribe before taking the inhibitor, so no signal is missed.
         let signals = manager.receive_signal("PrepareForSleep")?;
-        let mut inhibitor = take_inhibitor(&manager);
+        let mut inhibitor = take_inhibitor(&manager, events);
         for message in signals {
             let going_to_sleep: bool = message.body().deserialize()?;
             if going_to_sleep {
@@ -190,7 +204,7 @@ mod imp {
                 // Let the system go to sleep.
                 drop(inhibitor.take());
             } else {
-                inhibitor = take_inhibitor(&manager);
+                inhibitor = take_inhibitor(&manager, events);
             }
         }
         Ok(())
@@ -301,6 +315,48 @@ mod tests {
         assert_eq!(
             describe(Reason::ScreenLock, 3),
             "Locked 3 volumes because the screen was locked"
+        );
+    }
+
+    /// Needs a password to lock, and fails the test if asked to.
+    struct AsksForPassword;
+
+    impl Backend for AsksForPassword {
+        fn name(&self) -> &str {
+            "test"
+        }
+        fn check(&self) -> cryptdeck_core::Result<String> {
+            Ok(String::new())
+        }
+        fn list(&self) -> cryptdeck_core::Result<Vec<cryptdeck_core::MountedVolume>> {
+            panic!("must not look for volumes to lock")
+        }
+        fn mount(&self, _: &cryptdeck_core::MountRequest) -> cryptdeck_core::Result<()> {
+            unreachable!()
+        }
+        fn dismount(&self, _: &cryptdeck_core::MountedVolume) -> cryptdeck_core::Result<()> {
+            unreachable!()
+        }
+        fn dismount_all(&self) -> cryptdeck_core::Result<()> {
+            panic!("must not open a password dialog")
+        }
+        fn can_lock_unattended(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn does_not_watch_when_locking_needs_a_password() {
+        let (tx, mut rx) = iced::futures::channel::mpsc::unbounded();
+        start(
+            Arc::new(AsksForPassword),
+            Arc::new(Settings::new(true, true)),
+            tx,
+        );
+        assert!(matches!(rx.try_recv(), Ok(Event::NeedsPassword)));
+        // The sender is gone: no watcher is running.
+        assert!(
+            iced::futures::executor::block_on(iced::futures::StreamExt::next(&mut rx)).is_none()
         );
     }
 
