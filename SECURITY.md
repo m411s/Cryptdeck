@@ -17,8 +17,9 @@ Please include:
 - the platform and backend (udisks2, VeraCrypt CLI, Windows),
 - steps to reproduce, and the Cryptdeck version.
 
-You'll get a first answer within a week. Once a fix is released, the
-advisory is published, crediting you unless you'd rather not be named.
+The goal is a first answer within a week, but this is not guaranteed. Once a
+fix is released, the advisory is published, crediting you unless you'd rather
+not be named.
 
 ## Supported versions
 
