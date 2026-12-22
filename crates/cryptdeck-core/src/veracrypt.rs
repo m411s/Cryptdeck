@@ -237,17 +237,29 @@ fn absolute(path: &Path) -> Result<PathBuf> {
 /// 1: /home/me/vault.hc /dev/mapper/veracrypt1 /media/veracrypt1
 /// ```
 ///
-/// Paths may contain spaces, so the virtual device (the first token starting
-/// with `/dev/` after the volume path) is used as the separator.
+/// Paths may contain spaces, so the virtual device is used as the separator.
+/// Paths may also contain ` /dev/`, so on Linux it's recognised by its full
+/// name, which includes the slot. Elsewhere it's the last ` /dev/`. Searching
+/// from the end matters because volumes may be named by other people.
 pub(crate) fn parse_list(output: &str) -> Vec<MountedVolume> {
     output.lines().filter_map(parse_list_line).collect()
 }
 
 fn parse_list_line(line: &str) -> Option<MountedVolume> {
     let (slot, rest) = line.trim().split_once(": ")?;
-    let slot = slot.trim().parse().ok()?;
+    let slot: u32 = slot.trim().parse().ok()?;
 
-    let dev_start = rest.find(" /dev/")?;
+    let mapper = format!(" /dev/mapper/veracrypt{slot}");
+    let dev_start = rest
+        .rmatch_indices(&mapper)
+        .map(|(start, _)| start)
+        .find(|start| {
+            matches!(
+                rest[start + mapper.len()..].chars().next(),
+                None | Some(' ')
+            )
+        })
+        .or_else(|| rest.rfind(" /dev/"))?;
     let volume = &rest[..dev_start];
     let after_volume = &rest[dev_start + 1..];
     let (device, mount_point) = match after_volume.split_once(' ') {
@@ -426,6 +438,51 @@ mod tests {
             parse_list("3: /home/me/My Files/v 1.hc /dev/mapper/veracrypt3 /media/my vault\n");
         assert_eq!(vols[0].volume, PathBuf::from("/home/me/My Files/v 1.hc"));
         assert_eq!(vols[0].mount_point, Some(PathBuf::from("/media/my vault")));
+    }
+
+    #[test]
+    fn parses_paths_that_contain_a_device_name() {
+        let parse = |line: &str| {
+            let v = parse_list(line).remove(0);
+            (v.volume, v.virtual_device, v.mount_point.unwrap())
+        };
+        let expect = |v: &str, d: &str, m: &str| (v.into(), d.into(), m.into());
+
+        // In the volume, also with the name of another slot.
+        assert_eq!(
+            parse("1: /me/a /dev/b.hc /dev/mapper/veracrypt1 /media/veracrypt1"),
+            expect(
+                "/me/a /dev/b.hc",
+                "/dev/mapper/veracrypt1",
+                "/media/veracrypt1"
+            )
+        );
+        assert_eq!(
+            parse("1: /me/a /dev/mapper/veracrypt12 /b.hc /dev/mapper/veracrypt1 /mnt"),
+            expect(
+                "/me/a /dev/mapper/veracrypt12 /b.hc",
+                "/dev/mapper/veracrypt1",
+                "/mnt"
+            )
+        );
+        assert_eq!(
+            parse("1: /me/a /dev/mapper/veracrypt1 /etc.hc /dev/mapper/veracrypt1 /mnt"),
+            expect(
+                "/me/a /dev/mapper/veracrypt1 /etc.hc",
+                "/dev/mapper/veracrypt1",
+                "/mnt"
+            )
+        );
+        // In the mount point.
+        assert_eq!(
+            parse("2: /me/a.hc /dev/mapper/veracrypt2 /mnt/x /dev/y"),
+            expect("/me/a.hc", "/dev/mapper/veracrypt2", "/mnt/x /dev/y")
+        );
+        // Other device names, as on macOS.
+        assert_eq!(
+            parse("1: /me/a /dev/b.hc /dev/disk4 /Volumes/NO NAME"),
+            expect("/me/a /dev/b.hc", "/dev/disk4", "/Volumes/NO NAME")
+        );
     }
 
     #[test]

@@ -5,6 +5,11 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
+- **Security (Linux, macOS):** only you can read the volume list, the settings and the update log. Files from earlier
+  versions are changed at the next start.
+- **Security (Linux):** environment variables for testing can no longer send the password to a stand-in service.
+- **Fix (VeraCrypt CLI):** volumes and folders with ` /dev/` in their path are listed correctly.
+
 ## 0.4.3 — 2026-12-22
 
 - **Security (Windows):** you enter the password in VeraCrypt's own dialog. Cryptdeck no longer passes it on

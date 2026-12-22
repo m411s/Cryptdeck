@@ -67,10 +67,10 @@ impl Udisks {
     /// Connect to udisks and check that it's new enough. `Err` means the
     /// caller should fall back to another backend.
     pub fn connect() -> Result<Self> {
-        // Tests point this at a stand-in service on the session bus.
-        let conn = match std::env::var("CRYPTDECK_UDISKS_BUS").as_deref() {
-            Ok("session") => Connection::session(),
-            _ => Connection::system(),
+        let conn = if stand_in_service() {
+            Connection::session()
+        } else {
+            Connection::system()
         }
         .map_err(dbus_error)?;
         let manager = proxy(&conn, MANAGER, IFACE_MANAGER)?;
@@ -395,11 +395,24 @@ fn in_flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
 }
 
+/// Whether to use a stand-in udisks on the session bus, for testing. Only in
+/// debug builds: any program of the user can offer that service, and it gets
+/// the password.
+#[cfg(debug_assertions)]
+fn stand_in_service() -> bool {
+    std::env::var("CRYPTDECK_UDISKS_BUS").as_deref() == Ok("session")
+}
+
+#[cfg(not(debug_assertions))]
+fn stand_in_service() -> bool {
+    false
+}
+
 /// Whether udisks will recognise VeraCrypt volumes. `None` when Cryptdeck
 /// can't tell: the Flatpak sandbox can't see the host's `/etc`, and tests
 /// use a stand-in service.
 fn tcrypt_enabled() -> Option<bool> {
-    if in_flatpak() || std::env::var_os("CRYPTDECK_UDISKS_BUS").is_some() {
+    if in_flatpak() || stand_in_service() {
         return None;
     }
     Some(Path::new(TCRYPT_CONF).exists())

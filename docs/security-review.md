@@ -1,6 +1,6 @@
 # Security review
 
-**Last reviewed:** 2026-12-22 · **Commit:** `24a08c7` (0.4.3) · **Open findings:** 1 Medium, 2 Low, 4 Info
+**Last reviewed:** 2026-12-22 · **Commit:** `24a08c7` (0.4.3) · **Open findings:** 1 Medium, 1 Low, 2 Info
 
 To report a vulnerability, see the [security policy](../SECURITY.md).
 
@@ -23,7 +23,7 @@ Not covered:
 
 ## Result
 
-No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. The most important open point is unsigned downloads (SEC-005). SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. Versions up to and including 0.4.2 are still affected, so please update.
+No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. The most important open point is unsigned downloads (SEC-005). SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in the code but not released yet: 0.4.3 is still affected. Versions up to and including 0.4.2 are still affected, so please update.
 
 ## Findings
 
@@ -38,10 +38,10 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-005](#sec-005-downloads-are-not-signed) | Downloads are not signed | Medium | Open | Add build provenance, enable immutable releases, then verify a signature in the updater | `update.rs` `install_to`, no attestations for 0.4.3 |
 | [SEC-006](#sec-006-root-ownership-check-can-be-deceived) | Root ownership check can be deceived | Low | Fixed | Accept `veracrypt` only from fixed system folders | Tests `trusts_only_the_system_program_folders`, `refuses_root_owned_files_elsewhere`; FUSE image now refused |
 | [SEC-007](#sec-007-update-can-replace-another-apps-appimage) | Update can replace another app's AppImage | Low | Fixed | Use `APPIMAGE` only when Cryptdeck runs from that AppImage | Test `only_our_own_appimage_counts` |
-| [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Open | Create the config folder with mode 0700 and files with 0600 | `store.rs` `write_atomic`, `update.rs` `append_log` |
+| [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Fixed | Create the config folder with mode 0700 and files with 0600 | Tests `saved_files_are_private`, `tightens_files_from_earlier_versions` |
 | [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Open | Wipe the copies Cryptdeck controls and turn off core dumps | `udisks.rs` `mount` |
-| [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Open | Read the list from the end of the line | `veracrypt.rs` `parse_list_line`, reproduced with a unit test |
-| [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Open | Compile them only for tests | `udisks.rs` `connect`, `autolock.rs` `connect` |
+| [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Fixed | Recognise the device by its full name, from the end of the line | Test `parses_paths_that_contain_a_device_name` |
+| [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Fixed | Compile them only into debug builds | `udisks.rs` `stand_in_service`, `autolock.rs` `connect` |
 | [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
 | [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Open | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-22 |
 
@@ -89,9 +89,9 @@ Cryptdeck 0.4.2 trusts the `APPIMAGE` environment variable. Programs started fro
 
 ### SEC-008: Volume list may be readable by other users
 
-`volumes.json` and `update.log` get the default permissions of the system. Where home and `~/.config` are open to others, other local users can see which files are encrypted volumes. Passwords are not affected.
+Up to 0.4.3, `volumes.json` and `update.log` get the default permissions of the system. Where home and `~/.config` are open to others, other local users can see which files are encrypted volumes. Passwords are not affected.
 
-**Recommendation:** Set the permissions explicitly and tighten existing files at start.
+**Fix (not released yet):** Only the user can read the files, and a new config folder has mode 0700. At start, Cryptdeck tightens existing files and its own config folder. A folder set with `CRYPTDECK_CONFIG_DIR` keeps its permissions if it already exists.
 
 ### SEC-009: Password and keyfile copies stay in memory
 
@@ -101,15 +101,15 @@ The README names only the copy in iced's text input. With udisks2 there are more
 
 ### SEC-010: Volume list of the VeraCrypt CLI can be misread
 
-A volume path that contains ` /dev/` is split at the wrong place. Cryptdeck then shows a wrong volume and folder, and **Open** and **Lock** act on the wrong path. **Lock all** is not affected.
+Up to 0.4.3, a volume path that contains ` /dev/` is split at the wrong place. Cryptdeck then shows a wrong volume and folder, and **Open** and **Lock** act on the wrong path. **Lock all** is not affected.
 
-**Recommendation:** Search for `/dev/mapper/veracrypt` from the end and add a test.
+**Fix (not released yet):** Cryptdeck looks for `/dev/mapper/veracrypt` with the number of the slot, from the end of the line. Without such a device, as on macOS, the last ` /dev/` counts.
 
 ### SEC-011: Test switches work in release builds
 
-`CRYPTDECK_UDISKS_BUS=session` sends the password to a service on the session bus, which any program of the user can provide. `CRYPTDECK_LOGIN1_BUS` does the same for lock events. An attacker who can set these variables usually has other ways to get the password.
+Up to 0.4.3, `CRYPTDECK_UDISKS_BUS=session` sends the password to a service on the session bus, which any program of the user can provide. `CRYPTDECK_LOGIN1_BUS` does the same for lock events. An attacker who can set these variables usually has other ways to get the password.
 
-**Recommendation:** Limit both variables to debug builds.
+**Fix (not released yet):** Only debug builds contain both variables.
 
 ### SEC-012: Flatpak has write access to the home folder
 
@@ -149,3 +149,4 @@ These are documented limits, not formally accepted.
 | 2026-12-22 | Initial review | `f0a4015` |
 | 2026-12-22 | SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 fixed | `1cab330` |
 | 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
+| 2026-12-23 | SEC-008, SEC-010 and SEC-011 fixed, not released yet | Branch `fix/security-low-findings` |

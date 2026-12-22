@@ -155,11 +155,13 @@ mod imp {
     }
 
     fn connect() -> zbus::Result<Connection> {
-        // Tests point this at a stand-in logind on the session bus.
-        match std::env::var("CRYPTDECK_LOGIN1_BUS").as_deref() {
-            Ok("session") => Connection::session(),
-            _ => Connection::system(),
+        // For testing, debug builds can use a stand-in logind on the session
+        // bus. Any program of the user can offer one there, so releases can't.
+        #[cfg(debug_assertions)]
+        if std::env::var("CRYPTDECK_LOGIN1_BUS").as_deref() == Ok("session") {
+            return Connection::session();
         }
+        Connection::system()
     }
 
     fn manager(conn: &Connection) -> zbus::Result<Proxy<'static>> {

@@ -46,6 +46,8 @@ const ICON_RGBA: &[u8] = include_bytes!("../../../assets/icon-64.rgba");
 fn main() -> iced::Result {
     #[cfg(target_os = "linux")]
     stop_handle_inheritance();
+    #[cfg(unix)]
+    store::tighten_permissions();
     select_language();
     // A daemon keeps running with no window open, so closing the window can
     // leave Cryptdeck in the system tray. Without a tray, closing quits.
