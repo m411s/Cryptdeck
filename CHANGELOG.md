@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to Cryptdeck. Versions follow [Semantic Versioning](https://semver.org). Entries up to 0.4.2 were
+added on 2026-12-22 from the Git history. Dates are those of the release tags.
+
+## Unreleased
+
+- **Security (Windows):** you enter the password in VeraCrypt's own dialog. Cryptdeck no longer passes it on
+  VeraCrypt.exe's command line, where other programs could read it.
+
+## 0.4.2 — 2026-12-12
+
+- Failed update checks, new versions found and installs are written to `update.log` in the config folder.
+
+## 0.4.1 — 2026-12-11
+
+- Dependency updates, including a move off a yanked version of `owned_ttf_parser`.
+
+## 0.4.0 — 2026-12-10
+
+- **Update checks:** Cryptdeck asks GitHub for the latest release and shows a banner when there is one. The AppImage, the
+  Linux tarball and the Windows version can update themselves after checking the download against `SHA256SUMS.txt`. You
+  can turn the checks off in Settings.
+- **Fix (Linux):** programs started by Cryptdeck no longer inherit its open file handles, which kept an old AppImage
+  mounted after an update.
+- **Security:** update `serde_json` for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+
+## 0.3.0 — 2026-11-27
+
+- **Start at login** setting (Linux).
+- Each release includes a `.deb` package.
+
+## 0.2.0 — 2026-11-27
+
+- No changes to the app.
+
+## 0.1.2 — 2026-11-22
+
+- Every download includes the licences of the third-party components.
+- Add a disclaimer and a privacy policy.
+
+## 0.1.1 — 2026-11-21
+
+- **udisks2 backend (Linux)**, used by default where available. VeraCrypt doesn't need to be installed, and unlocking
+  doesn't need root.
+- Cryptdeck detects when udisks2's VeraCrypt support is off and offers to turn it on.
+- **Windows backend** using VeraCrypt.
+- System tray icon (Linux).
+- Lock volumes automatically on sleep and when the screen locks (Linux).
+- Hidden volumes.
+- German translation.
+- Flatpak bundle.
+- New look with a light, dark or system theme.
+
+## 0.1.0 — 2026-11-08
+
+- First release: unlock and lock VeraCrypt volumes on Linux through the VeraCrypt CLI, with PIM, keyfiles and read-only
+  mode. Added volumes are remembered.
+- Builds for Linux, macOS and Windows.
