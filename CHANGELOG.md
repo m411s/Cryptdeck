@@ -5,6 +5,8 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
+## 0.4.4 — 2026-12-23
+
 - **Security (Linux, macOS):** only you can read the volume list, the settings and the update log. Files from earlier
   versions are changed at the next start.
 - **Security (Linux):** environment variables for testing can no longer send the password to a stand-in service.
