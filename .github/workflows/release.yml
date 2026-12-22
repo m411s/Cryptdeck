@@ -276,6 +276,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # For signing the build provenance.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -289,6 +292,11 @@ jobs:
           # Build inputs, not downloads (the notices ship inside each one).
           rm -f dist/cargo-sources.json dist/THIRD-PARTY-LICENSES.html
           cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # Signed proof that this workflow built these files from this commit.
+      # Check it with `gh attestation verify`, see docs/deployment.md.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           # Creates the tag on this commit when it doesn't exist yet.

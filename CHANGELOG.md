@@ -5,6 +5,10 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
+- **Security:** downloads have a signed build provenance. It shows that GitHub Actions built them from this repository
+  ([how to check](docs/deployment.md#check-a-download)).
+- **Security:** the updater refuses redirects to unencrypted addresses.
+
 ## 0.4.4 — 2026-12-23
 
 - **Security (Linux, macOS):** only you can read the volume list, the settings and the update log. Files from earlier

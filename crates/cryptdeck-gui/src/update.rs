@@ -120,6 +120,8 @@ fn agent() -> ureq::Agent {
         .build();
     ureq::Agent::config_builder()
         .tls_config(tls)
+        // Also applies to every redirect.
+        .https_only(true)
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .user_agent(format!("Cryptdeck/{CURRENT}"))
@@ -500,6 +502,12 @@ mod tests {
             assert_eq!((mode(&dir), mode(&path)), (0o700, 0o600));
         }
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_plain_http() {
+        let result = agent().get("http://127.0.0.1:9/").call();
+        assert!(matches!(result, Err(ureq::Error::RequireHttpsOnly(_))));
     }
 
     #[test]
