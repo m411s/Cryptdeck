@@ -1,7 +1,7 @@
 name: Auto release
 
 # When a push to main changes the version in Cargo.toml to one that hasn't
-# been released yet, build and publish it. Other pushes stop after a few
+# been released yet, build it and prepare a draft release. Other pushes stop after a few
 # seconds without building anything.
 on:
   push:

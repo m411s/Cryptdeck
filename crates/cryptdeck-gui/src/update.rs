@@ -5,9 +5,10 @@
 //! running copy is a single file the user owns — the AppImage, the binary
 //! from the Linux tarball, or `cryptdeck.exe` from the Windows zip — it can
 //! install the update itself: it downloads the package for this system,
-//! checks it against `SHA256SUMS.txt` from the same release, moves the
-//! running file aside to `.old` (Linux and Windows both allow that) and puts
-//! the new one in its place. The next start removes the `.old` file.
+//! checks it against `SHA256SUMS.txt` from the same release, which one of
+//! our release keys must have signed (see `signature.rs`), moves the running
+//! file aside to `.old` (Linux and Windows both allow that) and puts the new
+//! one in its place. The next start removes the `.old` file.
 //!
 //! Everything else (the .deb, the macOS app) only gets a link to the release
 //! page. Inside a Flatpak there's no check at all: Flatpak updates the app.
@@ -23,6 +24,7 @@ use sha2::{Digest, Sha256};
 
 const REPOSITORY: &str = "m411s/Cryptdeck";
 const CHECKSUMS: &str = "SHA256SUMS.txt";
+const SIGNATURE: &str = "SHA256SUMS.txt.sig";
 pub const LOG_FILE: &str = "update.log";
 pub const OLD_LOG_FILE: &str = "update.log.old";
 /// Past this size the log moves to `update.log.old` and starts over.
@@ -68,6 +70,9 @@ struct Install {
     name: String,
     url: String,
     checksums_url: String,
+    /// `None` when the release isn't signed; installing it then fails with a
+    /// message that says so.
+    signature_url: Option<String>,
 }
 
 impl Release {
@@ -193,6 +198,7 @@ fn newer_release(release: ApiRelease, current: &str, package: Option<Package>) -
         Some(Install {
             url: asset(&name)?,
             checksums_url: asset(CHECKSUMS)?,
+            signature_url: asset(SIGNATURE),
             package,
             name,
         })
@@ -240,15 +246,17 @@ fn install_to(release: &Release, package: Package, target: &Path) -> Result<(), 
         .ok_or("no package for this system")?;
     let agent = agent();
 
-    let checksums = agent
-        .get(&install.checksums_url)
-        .call()
-        .map_err(|e| e.to_string())?
-        .body_mut()
-        .with_config()
-        .limit(1 << 20)
-        .read_to_string()
-        .map_err(|e| e.to_string())?;
+    let signature_url = install
+        .signature_url
+        .as_ref()
+        .ok_or_else(|| rust_i18n::t!("update.unsigned").to_string())?;
+    let checksums = fetch_text(&agent, &install.checksums_url)?;
+    let signature = fetch_text(&agent, signature_url)?;
+    if !crate::signature::is_from_us(checksums.as_bytes(), &signature) {
+        return Err(rust_i18n::t!("update.bad_signature").to_string());
+    }
+    // The file names contain the version, so an old release can't pass as a
+    // new one.
     let expected = find_hash(&checksums, &install.name)
         .ok_or_else(|| format!("{CHECKSUMS} has no entry for {}", install.name))?;
 
@@ -270,6 +278,19 @@ fn install_to(release: &Release, package: Package, target: &Path) -> Result<(), 
     let _ = fs::remove_file(&download);
     let _ = fs::remove_file(&ready);
     result
+}
+
+/// A small text file from the release.
+fn fetch_text(agent: &ureq::Agent, url: &str) -> Result<String, String> {
+    agent
+        .get(url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .with_config()
+        .limit(1 << 20)
+        .read_to_string()
+        .map_err(|e| e.to_string())
 }
 
 /// Download `url` into `path` and return its SHA-256 in hex.
@@ -537,6 +558,23 @@ mod tests {
         let found = newer_release(r, "0.2.0", Some(Package::AppImage)).unwrap();
         assert_eq!(found.version, "0.3.0");
         assert!(found.installable());
+    }
+
+    #[test]
+    fn refuses_an_unsigned_release_before_downloading() {
+        let name = "Cryptdeck-0.3.0-x86_64.AppImage";
+        let newer = |assets: &[&str]| {
+            newer_release(release("v0.3.0", assets), "0.2.0", Some(Package::AppImage)).unwrap()
+        };
+        let signed = newer(&[name, CHECKSUMS, SIGNATURE]).install.unwrap();
+        assert!(signed.signature_url.unwrap().ends_with(SIGNATURE));
+
+        let error = install_to(
+            &newer(&[name, CHECKSUMS]),
+            Package::AppImage,
+            Path::new("/nonexistent/cryptdeck"),
+        );
+        assert_eq!(error, Err(rust_i18n::t!("update.unsigned").to_string()));
     }
 
     #[test]

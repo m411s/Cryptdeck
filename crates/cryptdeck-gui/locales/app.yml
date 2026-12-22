@@ -170,8 +170,8 @@ update.available:
   en: "Cryptdeck %{version} is available"
   de: "Cryptdeck %{version} ist verfügbar"
 update.body_install:
-  en: "You have version %{current}. Cryptdeck can download the update, check it against the release's checksums and restart. Unlocked volumes stay unlocked."
-  de: "Sie haben Version %{current}. Cryptdeck kann das Update herunterladen, mit den Prüfsummen des Releases vergleichen und neu starten. Entsperrte Volumes bleiben entsperrt."
+  en: "You have version %{current}. Cryptdeck can download the update, check that it's signed by the maintainer and restart. Unlocked volumes stay unlocked."
+  de: "Sie haben Version %{current}. Cryptdeck kann das Update herunterladen, die Signatur prüfen und neu starten. Entsperrte Volumes bleiben entsperrt."
 update.body_download:
   en: "You have version %{current}. Download the new version from the release page, or update it the way you installed Cryptdeck."
   de: "Sie haben Version %{current}. Laden Sie die neue Version von der Release-Seite herunter oder aktualisieren Sie so, wie Sie Cryptdeck installiert haben."
@@ -193,6 +193,12 @@ update.failed:
 update.checksum_mismatch:
   en: "the download doesn't match the release's checksum"
   de: "der Download stimmt nicht mit der Prüfsumme des Releases überein"
+update.unsigned:
+  en: "the release isn't signed. Don't install it by hand either"
+  de: "das Release ist nicht signiert. Installieren Sie es auch nicht von Hand"
+update.bad_signature:
+  en: "the release's signature isn't from Cryptdeck's maintainer. Don't install it by hand either"
+  de: "die Signatur des Releases stammt nicht von Cryptdeck. Installieren Sie es auch nicht von Hand"
 update.installed_restart:
   en: "The update is installed but couldn't start (%{error}). Restart Cryptdeck to use it."
   de: "Das Update ist installiert, konnte aber nicht starten (%{error}). Starten Sie Cryptdeck neu, um es zu verwenden."

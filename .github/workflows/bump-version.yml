@@ -1,7 +1,7 @@
 name: Bump version and release
 
 # One click from the Actions tab: bump the version in Cargo.toml and
-# Cargo.lock, commit it to main, then build and publish the release.
+# Cargo.lock, commit it to main, then build it and prepare a draft release.
 on:
   workflow_dispatch:
     inputs:

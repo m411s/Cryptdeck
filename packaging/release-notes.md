@@ -37,6 +37,8 @@ launch shows a warning:
 - **Windows:** in the SmartScreen dialog, choose **More info**, then **Run anyway**.
 
 Check a download against `SHA256SUMS.txt` with `sha256sum -c SHA256SUMS.txt --ignore-missing`.
+The maintainer signs that file:
+[how to check the signature](https://github.com/m411s/Cryptdeck/blob/main/docs/deployment.md#check-a-download).
 
 Each download includes Cryptdeck's licenses (MIT or Apache 2.0) and
 `THIRD-PARTY-LICENSES.html` with the licenses of the open-source crates it's

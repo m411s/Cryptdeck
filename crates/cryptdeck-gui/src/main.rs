@@ -6,6 +6,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 mod appimage;
 mod autolock;
 mod autostart;
+mod signature;
 mod store;
 mod style;
 mod tray;
