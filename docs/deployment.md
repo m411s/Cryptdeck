@@ -54,13 +54,24 @@ a version, or pushing changes to `packaging/`, `assets/` or the workflow
 itself, runs the same builds without publishing and leaves the files as
 workflow artifacts.
 
-## Verify
+## Check a download
 
 In the download folder, check the files against the release's checksums:
 
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
+
+Releases after 0.4.4 have a signed build provenance. It shows that the release workflow in this repository built the
+file. With the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify Cryptdeck-<version>-x86_64.AppImage --repo m411s/Cryptdeck \
+  --signer-workflow m411s/Cryptdeck/.github/workflows/release.yml
+```
+
+This doesn't protect against someone who can change the code or the workflow in this repository. Cryptdeck's own updater
+doesn't check the provenance yet, only `SHA256SUMS.txt`.
 
 ## Flatpak
 

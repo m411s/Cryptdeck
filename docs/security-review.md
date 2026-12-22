@@ -35,7 +35,7 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-002](#sec-002-veracrypt-cli-mounts-allow-setuid-programs) | VeraCrypt CLI mounts allow setuid programs | Medium | Fixed | Mount with `nosuid,nodev` | Tests `mount_args_never_contain_password`, `mount_args_defaults_avoid_prompts` |
 | [SEC-003](#sec-003-automatic-locking-fails-with-the-veracrypt-cli) | Automatic locking fails with the VeraCrypt CLI | Medium | Fixed | Show automatic locking as unavailable with this backend | Tests `does_not_watch_when_locking_needs_a_password`, `locks_unattended_only_without_a_password_dialog` |
 | [SEC-004](#sec-004-release-build-runs-an-unverified-download) | Release build runs an unverified download | Medium | Fixed | Pin appimagetool and the AppImage runtime by version and SHA-256 | `build-appimage.sh`; a wrong checksum stops the build |
-| [SEC-005](#sec-005-downloads-are-not-signed) | Downloads are not signed | Medium | Open | Add build provenance, enable immutable releases, then verify a signature in the updater | `update.rs` `install_to`, no attestations for 0.4.3 |
+| [SEC-005](#sec-005-downloads-are-not-signed) | Downloads are not signed | Medium | Open | Enable immutable releases, then verify a signature in the updater | `update.rs` `install_to`; provenance added in `release.yml`, not released yet |
 | [SEC-006](#sec-006-root-ownership-check-can-be-deceived) | Root ownership check can be deceived | Low | Fixed | Accept `veracrypt` only from fixed system folders | Tests `trusts_only_the_system_program_folders`, `refuses_root_owned_files_elsewhere`; FUSE image now refused |
 | [SEC-007](#sec-007-update-can-replace-another-apps-appimage) | Update can replace another app's AppImage | Low | Fixed | Use `APPIMAGE` only when Cryptdeck runs from that AppImage | Test `only_our_own_appimage_counts` |
 | [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Fixed | Create the config folder with mode 0700 and files with 0600 | Tests `saved_files_are_private`, `tightens_files_from_earlier_versions` |
@@ -71,9 +71,11 @@ Up to 0.4.2, the release workflow downloads `appimagetool` and the AppImage runt
 
 ### SEC-005: Downloads are not signed
 
-The updater takes the package and `SHA256SUMS.txt` from the same GitHub release. The checksum detects damaged downloads, but not a release changed by someone with access to the GitHub account or a token with write access. Releases can be changed afterwards (immutable releases are off), and there are no attestations. The HTTP client also doesn't enforce HTTPS for redirects.
+The updater takes the package and `SHA256SUMS.txt` from the same GitHub release. The checksum detects damaged downloads, but not a release changed by someone with access to the GitHub account or a token with write access. Releases can be changed afterwards (immutable releases are off). Up to 0.4.4, there are no attestations, and the HTTP client doesn't enforce HTTPS for redirects.
 
-**Recommendation:** Attest the packages with `actions/attest-build-provenance`, enable immutable releases and set `https_only(true)`. Signing with a key kept outside GitHub, checked by the updater, closes the gap for automatic updates.
+**Partly fixed (not released yet):** The release workflow attests all packages, and the updater accepts only HTTPS, also for redirects.
+
+**Recommendation:** Enable immutable releases. Signing with a key kept outside GitHub, checked by the updater, closes the gap for automatic updates.
 
 ### SEC-006: Root ownership check can be deceived
 
