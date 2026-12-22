@@ -132,6 +132,12 @@ settings.no_screen_lock:
 settings.unavailable:
   en: "Automatic locking isn't available on this system."
   de: "Automatisches Sperren ist auf diesem System nicht verfügbar."
+settings.autolock_needs_password:
+  en: "Not available here: locking with the VeraCrypt command line needs your administrator password. Lock your volumes yourself before you leave the computer."
+  de: "Hier nicht verfügbar: Das Sperren über die VeraCrypt-Befehlszeile braucht Ihr Administratorpasswort. Sperren Sie Ihre Volumes selbst, bevor Sie den Computer verlassen."
+settings.no_sleep_delay:
+  en: "Your system doesn't wait for Cryptdeck before it goes to sleep, so volumes may not be locked in time."
+  de: "Ihr System wartet vor dem Ruhezustand nicht auf Cryptdeck. Volumes werden daher möglicherweise nicht rechtzeitig gesperrt."
 settings.updates:
   en: "Updates"
   de: "Updates"

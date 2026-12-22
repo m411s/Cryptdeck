@@ -73,7 +73,7 @@ impl VeraCryptCli {
             // This binary is about to run as root, so make sure nobody but
             // root could have replaced it (e.g. a copy in ~/.local/bin).
             let binary = binary.canonicalize()?;
-            ensure_root_owned(&binary)?;
+            ensure_trusted(&binary)?;
             if self.elevation == Elevation::Pkexec {
                 let mut cmd = Command::new(trusted_pkexec()?);
                 // pkexec requires an absolute program path.
@@ -174,6 +174,10 @@ impl Backend for VeraCryptCli {
         )?;
         Ok(())
     }
+
+    fn can_lock_unattended(&self) -> bool {
+        self.elevation != Elevation::Pkexec
+    }
 }
 
 fn args(list: &[&str]) -> Vec<OsString> {
@@ -207,6 +211,12 @@ pub(crate) fn mount_args(req: &MountRequest) -> Result<Vec<OsString>> {
 
     if req.read_only {
         a.push("--mount-options=ro".into());
+    }
+
+    // Files in a volume must not grant root or act as devices, whoever made
+    // the volume. udisks sets the same options by itself.
+    if cfg!(target_os = "linux") {
+        a.push("--fs-options=nosuid,nodev".into());
     }
 
     // Absolute paths always start with '/', so they can't be mistaken for options.
@@ -298,10 +308,25 @@ fn truncate(text: &str, max_chars: usize) -> String {
     }
 }
 
-/// Refuse to run a binary as root unless it, and the directory holding it,
-/// are owned by root and not writable by anyone else.
+/// The only folders a binary may be in to run as root on Linux.
+///
+/// Ownership alone proves nothing: a user can mount a FUSE filesystem on any
+/// folder of their own, and it may claim that its files belong to root. They
+/// can't mount one on these folders.
 #[cfg(unix)]
-fn ensure_root_owned(binary: &Path) -> Result<()> {
+const TRUSTED_DIRS: &[&str] = &[
+    "/usr/bin",
+    "/usr/sbin",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+    "/bin",
+    "/sbin",
+];
+
+/// Refuse to run a binary as root unless only root could have put it there.
+/// `binary` must be a canonical path.
+#[cfg(unix)]
+fn ensure_trusted(binary: &Path) -> Result<()> {
     use std::os::unix::fs::MetadataExt;
 
     let trusted = |p: &Path| {
@@ -309,16 +334,29 @@ fn ensure_root_owned(binary: &Path) -> Result<()> {
             .map(|m| m.uid() == 0 && m.mode() & 0o022 == 0)
             .unwrap_or(false)
     };
-    let dir_ok = binary.parent().is_some_and(trusted);
-    if trusted(binary) && dir_ok {
+    let ok = if cfg!(target_os = "linux") {
+        in_trusted_dir(binary) && binary.ancestors().all(trusted)
+    } else {
+        // macOS keeps VeraCrypt in /Applications, which admins can write to.
+        binary.ancestors().take(2).all(trusted)
+    };
+    if ok {
         Ok(())
     } else {
         Err(Error::UntrustedBinary(binary.to_path_buf()))
     }
 }
 
+/// Whether `binary` is directly in one of [`TRUSTED_DIRS`].
+#[cfg(unix)]
+fn in_trusted_dir(binary: &Path) -> bool {
+    binary
+        .parent()
+        .is_some_and(|dir| TRUSTED_DIRS.iter().any(|t| dir == Path::new(t)))
+}
+
 #[cfg(not(unix))]
-fn ensure_root_owned(_binary: &Path) -> Result<()> {
+fn ensure_trusted(_binary: &Path) -> Result<()> {
     Ok(())
 }
 
@@ -433,7 +471,7 @@ mod tests {
         // Either not owned by root, or in a world-writable folder (/tmp).
         let path = std::env::temp_dir().join(format!("cryptdeck-test-{}", std::process::id()));
         std::fs::write(&path, b"").unwrap();
-        let result = ensure_root_owned(&path);
+        let result = ensure_trusted(&path);
         std::fs::remove_file(&path).unwrap();
         assert!(matches!(result, Err(Error::UntrustedBinary(_))));
     }
@@ -442,7 +480,46 @@ mod tests {
     #[test]
     fn accepts_system_binaries() {
         let sh = Path::new("/bin/sh").canonicalize().unwrap();
-        ensure_root_owned(&sh).unwrap();
+        ensure_trusted(&sh).unwrap();
+    }
+
+    // Root-owned all the way up, but not in a program folder.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn refuses_root_owned_files_elsewhere() {
+        let path = Path::new("/etc/passwd").canonicalize().unwrap();
+        assert!(matches!(
+            ensure_trusted(&path),
+            Err(Error::UntrustedBinary(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trusts_only_the_system_program_folders() {
+        for ok in ["/usr/bin/veracrypt", "/usr/local/bin/veracrypt"] {
+            assert!(in_trusted_dir(Path::new(ok)), "{ok}");
+        }
+        for bad in [
+            "/run/user/1000/veracrypt",
+            "/home/me/usr/bin/veracrypt",
+            "/usr/bin/sub/veracrypt",
+            "/usr/binary/veracrypt",
+            "/opt/veracrypt",
+            "/",
+        ] {
+            assert!(!in_trusted_dir(Path::new(bad)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn locks_unattended_only_without_a_password_dialog() {
+        let cli = VeraCryptCli::new();
+        assert!(!cli
+            .clone()
+            .with_elevation(Elevation::Pkexec)
+            .can_lock_unattended());
+        assert!(cli.with_elevation(Elevation::None).can_lock_unattended());
     }
 
     #[test]
@@ -473,6 +550,10 @@ mod tests {
         assert!(a.contains(&"--pim=500".to_string()));
         assert!(a.contains(&"/k/one,/k/two".to_string()));
         assert!(a.contains(&"--mount-options=ro".to_string()));
+        assert_eq!(
+            a.contains(&"--fs-options=nosuid,nodev".to_string()),
+            cfg!(target_os = "linux")
+        );
         assert_eq!(&a[a.len() - 2..], ["/vols/a.hc", "/mnt/a"]);
     }
 
@@ -492,6 +573,10 @@ mod tests {
         assert!(a.contains(&OsString::from("--pim=0")));
         let k = a.iter().position(|s| s == "--keyfiles").unwrap();
         assert_eq!(a[k + 1], "");
+        assert_eq!(
+            a.contains(&OsString::from("--fs-options=nosuid,nodev")),
+            cfg!(target_os = "linux")
+        );
         assert_eq!(a.last().unwrap(), "/vols/a.hc");
     }
 }

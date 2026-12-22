@@ -40,40 +40,43 @@ else
     echo "warning: THIRD-PARTY-LICENSES.html missing, the AppImage won't include it" >&2
 fi
 
-# fetch <file> <url> [sha256]
+# fetch <file> <url> <sha256>
 fetch() {
     # GitHub release downloads fail now and then (5xx), so retry.
     curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$1" "$2"
     local actual
     actual=$(sha256sum "$1" | cut -d' ' -f1)
-    # Logged so a known-good build can be pinned (see APPIMAGETOOL_SHA256).
-    echo "Downloaded $2 (sha256 $actual)"
-    if [ -n "${3:-}" ] && [ "$actual" != "$3" ]; then
-        echo "error: checksum mismatch for $2: expected $3" >&2
+    if [ "$actual" != "$3" ]; then
+        echo "error: checksum mismatch for $2: expected $3, got $actual" >&2
         exit 1
     fi
+    echo "Downloaded $2 (sha256 $actual)"
 }
 
 # appimagetool and the AppImage runtime aren't packaged by distributions, so
-# use the official builds. Set APPIMAGETOOL / APPIMAGE_RUNTIME to local copies
-# to skip the downloads. To pin the downloads, set APPIMAGETOOL_URL and
-# APPIMAGE_RUNTIME_URL to specific release files and APPIMAGETOOL_SHA256 and
-# APPIMAGE_RUNTIME_SHA256 to their checksums; the build then fails if a file
-# changes.
+# use fixed versions of the official builds. The runtime becomes part of the
+# AppImage, so a changed file must stop the build. To update, change the
+# version and the checksum together. Set APPIMAGETOOL / APPIMAGE_RUNTIME to
+# local copies to skip the downloads (needed for other architectures).
+tool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+tool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+runtime_url=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+
 tool=${APPIMAGETOOL:-}
+runtime=${APPIMAGE_RUNTIME:-}
+if [ "$arch" != x86_64 ] && { [ -z "$tool" ] || [ -z "$runtime" ]; }; then
+    echo "error: no pinned downloads for $arch; set APPIMAGETOOL and APPIMAGE_RUNTIME" >&2
+    exit 1
+fi
 if [ -z "$tool" ]; then
     tool="$work/appimagetool"
-    fetch "$tool" \
-        "${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${arch}.AppImage}" \
-        "${APPIMAGETOOL_SHA256:-}"
+    fetch "$tool" "$tool_url" "$tool_sha256"
     chmod +x "$tool"
 fi
-runtime=${APPIMAGE_RUNTIME:-}
 if [ -z "$runtime" ]; then
     runtime="$work/runtime-${arch}"
-    fetch "$runtime" \
-        "${APPIMAGE_RUNTIME_URL:-https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${arch}}" \
-        "${APPIMAGE_RUNTIME_SHA256:-}"
+    fetch "$runtime" "$runtime_url" "$runtime_sha256"
 fi
 
 mkdir -p "$out"

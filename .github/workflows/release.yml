@@ -128,10 +128,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release --locked -p cryptdeck
       - name: AppImage
-        # To pin appimagetool and the runtime, set APPIMAGETOOL_URL,
-        # APPIMAGETOOL_SHA256, APPIMAGE_RUNTIME_URL and APPIMAGE_RUNTIME_SHA256
-        # here (see packaging/linux/build-appimage.sh). Each build logs the
-        # checksums of what it downloaded.
+        # Versions and checksums of appimagetool and the runtime are pinned in
+        # the script.
         run: packaging/linux/build-appimage.sh target/release/cryptdeck "$VERSION" dist
       - name: Debian package
         run: packaging/linux/build-deb.sh target/release/cryptdeck "$VERSION" dist
