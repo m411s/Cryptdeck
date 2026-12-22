@@ -6,6 +6,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 mod appimage;
 mod autolock;
 mod autostart;
+mod memory;
 mod signature;
 mod store;
 mod style;
@@ -48,7 +49,10 @@ fn main() -> iced::Result {
     #[cfg(target_os = "linux")]
     stop_handle_inheritance();
     #[cfg(unix)]
-    store::tighten_permissions();
+    {
+        memory::disable_core_dumps();
+        store::tighten_permissions();
+    }
     select_language();
     // A daemon keeps running with no window open, so closing the window can
     // leave Cryptdeck in the system tray. Without a tray, closing quits.

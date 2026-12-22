@@ -39,7 +39,7 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-006](#sec-006-root-ownership-check-can-be-deceived) | Root ownership check can be deceived | Low | Fixed | Accept `veracrypt` only from fixed system folders | Tests `trusts_only_the_system_program_folders`, `refuses_root_owned_files_elsewhere`; FUSE image now refused |
 | [SEC-007](#sec-007-update-can-replace-another-apps-appimage) | Update can replace another app's AppImage | Low | Fixed | Use `APPIMAGE` only when Cryptdeck runs from that AppImage | Test `only_our_own_appimage_counts` |
 | [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Fixed | Create the config folder with mode 0700 and files with 0600 | Tests `saved_files_are_private`, `tightens_files_from_earlier_versions` |
-| [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Open | Wipe the copies Cryptdeck controls and turn off core dumps | `udisks.rs` `mount` |
+| [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Open | Overwrite freed memory and turn off core dumps | Tests `freed_memory_is_wiped`, `dbus_messages_are_wiped`, `a_crash_leaves_no_core_dump`; not released yet |
 | [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Fixed | Recognise the device by its full name, from the end of the line | Test `parses_paths_that_contain_a_device_name` |
 | [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Fixed | Compile them only into debug builds | `udisks.rs` `stand_in_service`, `autolock.rs` `connect` |
 | [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
@@ -97,9 +97,11 @@ Up to 0.4.3, `volumes.json` and `update.log` get the default permissions of the 
 
 ### SEC-009: Password and keyfile copies stay in memory
 
-The README names only the copy in iced's text input. With udisks2 there are more: the contents of keyfiles are copied into plain vectors, and the D-Bus message contains the password and the keyfiles. None of them are wiped. They can end up in swap space or in a core dump after a crash.
+Up to 0.4.5, the README names only the copy in iced's text input. With udisks2 there are more: the contents of keyfiles are copied into plain vectors, and the D-Bus message contains the password and the keyfiles. None of them are wiped. They can end up in swap space or in a core dump after a crash.
 
-**Recommendation:** Wipe the keyfile copies, disable core dumps (`PR_SET_DUMPABLE`) and name the D-Bus copy in the security notes. Copies inside zbus may not be avoidable.
+**Fix (not released yet):** Cryptdeck overwrites all heap memory when it's freed, including the copies made by iced and zbus. The tests search the memory of the running process for a test password, and they fail without the fix. On Linux and macOS, the core dump limit prevents dumps. `PR_SET_DUMPABLE` isn't used, because desktop portals then refuse requests from Cryptdeck, which breaks file dialogs.
+
+Copies on the stack or in swap space can remain, and so can copies held by udisks2 or VeraCrypt. While a volume is being unlocked, the password is in memory.
 
 ### SEC-010: Volume list of the VeraCrypt CLI can be misread
 
@@ -153,3 +155,4 @@ These are documented limits, not formally accepted.
 | 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
 | 2026-12-23 | SEC-008, SEC-010 and SEC-011 fixed, released in 0.4.4 | `d03fbc7` |
 | 2026-12-23 | SEC-005 fixed, released in 0.4.5 | `1499376` |
+| 2026-12-23 | SEC-009 fixed, not released yet | Branch `fix/sec-009-memory` |

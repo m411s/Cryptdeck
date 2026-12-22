@@ -32,6 +32,10 @@ sha2 = "0.11"
 base64 = "0.23"
 ring = "0.17"
 
+[target.'cfg(unix)'.dependencies]
+# Turning off core dumps, and marking inherited file handles close-on-exec.
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # System tray over D-Bus (StatusNotifierItem); no GTK needed.
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
@@ -39,8 +43,6 @@ ksni = { version = "0.3", default-features = false, features = ["async-io", "blo
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 # Unpacking the release tarball when updating.
 flate2 = "1"
-# Marking inherited file handles close-on-exec at startup.
-libc = "0.2"
 tar = { version = "0.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
