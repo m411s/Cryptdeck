@@ -17,6 +17,10 @@ running in the tray. Volumes with files still open can't be locked; you'll
 see a message if that happens. It needs systemd-logind, which almost every
 Linux distribution uses.
 
+With the VeraCrypt CLI backend, automatic locking isn't available: locking
+asks for your administrator password. Lock your volumes yourself before you
+leave the computer.
+
 ## System tray (Linux)
 
 On desktops with a system tray, Cryptdeck adds an icon there. Its menu
@@ -44,7 +48,7 @@ in the config folder (`~/.config/cryptdeck` on Linux).
 | Variable | Effect |
 | --- | --- |
 | `CRYPTDECK_BACKEND=udisks`, `veracrypt` or `mock` | Force a backend (`mock` is an in-memory demo) |
-| `CRYPTDECK_VERACRYPT=/path/to/veracrypt` | Use a specific `veracrypt` binary (it must be root-owned to mount) |
+| `CRYPTDECK_VERACRYPT=/path/to/veracrypt` | Use a specific `veracrypt` binary (on Linux it must be root-owned and in a system folder such as `/usr/local/bin` to mount) |
 | `CRYPTDECK_THEME=light` or `dark` | Use light or dark for this run, whatever is picked in the app |
 | `CRYPTDECK_LANG=de` or `en` | Override the system language |
 | `CRYPTDECK_CONFIG_DIR=/path` | Keep the saved volume list somewhere else |

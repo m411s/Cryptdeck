@@ -7,6 +7,12 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 - **Security (Windows):** you enter the password in VeraCrypt's own dialog. Cryptdeck no longer passes it on
   VeraCrypt.exe's command line, where other programs could read it.
+- **Security (Linux, VeraCrypt CLI):** programs and device files in a volume can no longer gain root rights (`nosuid`,
+  `nodev`), and `veracrypt` runs as administrator only from system folders such as `/usr/bin`.
+- **Changed (Linux, VeraCrypt CLI):** automatic locking is shown as unavailable, because locking asks for your
+  administrator password. Settings also say when the system doesn't wait for Cryptdeck before it goes to sleep.
+- **Fix (Linux):** Cryptdeck no longer updates or autostarts another app's AppImage when it was started from that app.
+- AppImages are built with fixed, checked versions of appimagetool and the AppImage runtime.
 
 ## 0.4.2 — 2026-12-12
 
