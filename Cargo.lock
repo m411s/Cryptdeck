@@ -749,7 +749,7 @@ dependencies = [
 
 [[package]]
 name = "cryptdeck"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "base64",
  "cryptdeck-core",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "cryptdeck-core"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "libc",
  "rust-i18n",

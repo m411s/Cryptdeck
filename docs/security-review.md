@@ -1,6 +1,6 @@
 # Security review
 
-**Last reviewed:** 2026-12-23 · **Commit:** `d03fbc7` (0.4.4) · **Open findings:** 1 Medium, 1 Low, 2 Info
+**Last reviewed:** 2026-12-23 · **Commit:** `1499376` (0.4.5) · **Open findings:** 1 Low, 2 Info
 
 To report a vulnerability, see the [security policy](../SECURITY.md).
 
@@ -23,7 +23,7 @@ Not covered:
 
 ## Result
 
-No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. The most important open point is unsigned downloads (SEC-005); the fix is written but not released yet. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4. Older versions are still affected, so please update.
+No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005 in version 0.4.5. Older versions are still affected, so please update.
 
 ## Findings
 
@@ -35,7 +35,7 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-002](#sec-002-veracrypt-cli-mounts-allow-setuid-programs) | VeraCrypt CLI mounts allow setuid programs | Medium | Fixed | Mount with `nosuid,nodev` | Tests `mount_args_never_contain_password`, `mount_args_defaults_avoid_prompts` |
 | [SEC-003](#sec-003-automatic-locking-fails-with-the-veracrypt-cli) | Automatic locking fails with the VeraCrypt CLI | Medium | Fixed | Show automatic locking as unavailable with this backend | Tests `does_not_watch_when_locking_needs_a_password`, `locks_unattended_only_without_a_password_dialog` |
 | [SEC-004](#sec-004-release-build-runs-an-unverified-download) | Release build runs an unverified download | Medium | Fixed | Pin appimagetool and the AppImage runtime by version and SHA-256 | `build-appimage.sh`; a wrong checksum stops the build |
-| [SEC-005](#sec-005-downloads-are-not-signed) | Downloads are not signed | Medium | Open | Verify a signature in the updater, with a key kept outside GitHub | Tests in `signature.rs`, `refuses_an_unsigned_release_before_downloading`; not released yet |
+| [SEC-005](#sec-005-downloads-are-not-signed) | Downloads are not signed | Medium | Fixed | Verify a signature in the updater, with a key kept outside GitHub | Tests in `signature.rs`, `refuses_an_unsigned_release_before_downloading` |
 | [SEC-006](#sec-006-root-ownership-check-can-be-deceived) | Root ownership check can be deceived | Low | Fixed | Accept `veracrypt` only from fixed system folders | Tests `trusts_only_the_system_program_folders`, `refuses_root_owned_files_elsewhere`; FUSE image now refused |
 | [SEC-007](#sec-007-update-can-replace-another-apps-appimage) | Update can replace another app's AppImage | Low | Fixed | Use `APPIMAGE` only when Cryptdeck runs from that AppImage | Test `only_our_own_appimage_counts` |
 | [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Fixed | Create the config folder with mode 0700 and files with 0600 | Tests `saved_files_are_private`, `tightens_files_from_earlier_versions` |
@@ -73,9 +73,9 @@ Up to 0.4.2, the release workflow downloads `appimagetool` and the AppImage runt
 
 The updater takes the package and `SHA256SUMS.txt` from the same GitHub release. The checksum detects damaged downloads, but not a release changed by someone with access to the GitHub account or a token with write access. Releases can be changed afterwards (immutable releases are off). Up to 0.4.4, there are no attestations, and the HTTP client doesn't enforce HTTPS for redirects.
 
-**Fix (not released yet):** The maintainer signs `SHA256SUMS.txt` with an Ed25519 key kept outside GitHub, and the updater refuses releases without a valid signature. Two public keys are built in, so one lost key doesn't end updates. The release workflow only prepares a draft and attests all packages; the signing script checks both before it signs. The updater accepts only HTTPS, also for redirects. Published releases can't be changed (immutable releases are on).
+**Fix (0.4.5):** The maintainer signs `SHA256SUMS.txt` with an Ed25519 key kept outside GitHub, and the updater refuses releases without a valid signature. Two public keys are built in, so one lost key doesn't end updates. The release workflow only prepares a draft and attests all packages; the signing script checks both before it signs. The updater accepts only HTTPS, also for redirects. Published releases can't be changed (immutable releases are on).
 
-Versions up to 0.4.4 don't check the signature, so the update to the first signed version still relies on GitHub alone. macOS and Windows builds have no developer certificate.
+Versions up to 0.4.4 don't check the signature, so the update to 0.4.5 still relies on GitHub alone. macOS and Windows builds have no developer certificate.
 
 ### SEC-006: Root ownership check can be deceived
 
@@ -131,7 +131,7 @@ All actions in the workflows are pinned to commits today. The repository setting
 - Programs are started with argument lists. The only shell command is fixed and contains no user input.
 - `pkexec` is only used from `/usr/bin` or `/bin`.
 - Passwords in Cryptdeck's own types are wiped when dropped and hidden in debug output. Closing the window to the tray drops a half-typed password.
-- Updates use HTTPS with the system's certificates, check the signature and SHA-256 before installing (signature: not released yet), accept only newer versions and restore the old file if replacing fails.
+- Updates use HTTPS with the system's certificates, check the signature and SHA-256 before installing, accept only newer versions and restore the old file if replacing fails.
 - Input is checked for length, line breaks, PIM range and commas in keyfile names.
 - Workflows have read-only rights by default, pin actions to commits and pass input through environment variables. Dependencies are checked for known vulnerabilities, licences and sources.
 - Secret scanning, push protection and private vulnerability reporting are on.
@@ -152,3 +152,4 @@ These are documented limits, not formally accepted.
 | 2026-12-22 | SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 fixed | `1cab330` |
 | 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
 | 2026-12-23 | SEC-008, SEC-010 and SEC-011 fixed, released in 0.4.4 | `d03fbc7` |
+| 2026-12-23 | SEC-005 fixed, released in 0.4.5 | `1499376` |

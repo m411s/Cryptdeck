@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 2026-12-22*
+*Last updated: 2026-12-23*
 
 Cryptdeck is an open-source desktop app for VeraCrypt volumes. It's a
 volunteer project, not a company, and it has no servers of its own.
@@ -53,8 +53,8 @@ that. The request carries Cryptdeck's version number (in the User-Agent)
 and, like any connection, your IP address. Nothing about you, your volumes
 or your settings is sent. **Check now** does the same on demand.
 
-If you choose **Update now**, Cryptdeck downloads the new version and its
-checksum file from the same GitHub release. The Flatpak never checks: Flatpak
+If you choose **Update now**, Cryptdeck downloads the new version, its
+checksum file and the signature from the same GitHub release. The Flatpak never checks: Flatpak
 updates it. What GitHub collects is covered by
 [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
