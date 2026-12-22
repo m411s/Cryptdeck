@@ -3,10 +3,11 @@
 //!
 //! Only paths are stored, never passwords, PIMs or keyfiles. The files live
 //! in the platform's config folder (e.g. `~/.config/cryptdeck` on Linux), or
-//! in `$CRYPTDECK_CONFIG_DIR` if that is set.
+//! in `$CRYPTDECK_CONFIG_DIR` if that is set. On Unix only their owner can
+//! read them: the list shows which files are encrypted volumes.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -101,11 +102,64 @@ fn save_to(path: &Path, volumes: &[PathBuf]) -> io::Result<()> {
 /// a truncated file behind.
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
+        create_private_dir(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, bytes)?;
+    let mut file = open_private(&tmp, fs::OpenOptions::new().write(true).truncate(true))?;
+    file.write_all(bytes)?;
+    drop(file);
     fs::rename(&tmp, path)
+}
+
+/// Create a folder, and any missing parents, that only the user can open.
+/// An existing folder is left alone.
+pub fn create_private_dir(dir: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir)
+}
+
+/// Open a file for writing, creating it if needed, that only the user can
+/// read. An existing file is tightened before anything is written to it.
+pub fn open_private(path: &Path, options: &mut fs::OpenOptions) -> io::Result<fs::File> {
+    options.create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(options, 0o600);
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    Ok(file)
+}
+
+/// Tighten what earlier versions wrote with the system's default
+/// permissions. Problems are ignored: they are no reason to refuse to start.
+#[cfg(unix)]
+pub fn tighten_permissions() {
+    // A folder picked with CRYPTDECK_CONFIG_DIR may hold other things that
+    // are shared on purpose, so only its Cryptdeck files are changed.
+    let own_folder = std::env::var_os("CRYPTDECK_CONFIG_DIR").is_none();
+    if let Some(dir) = config_dir() {
+        tighten(&dir, own_folder);
+    }
+}
+
+#[cfg(unix)]
+fn tighten(dir: &Path, own_folder: bool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    if own_folder && dir.is_dir() {
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    for name in [
+        FILE_NAME,
+        SETTINGS_FILE,
+        crate::update::LOG_FILE,
+        crate::update::OLD_LOG_FILE,
+    ] {
+        let _ = fs::set_permissions(dir.join(name), fs::Permissions::from_mode(0o600));
+    }
 }
 
 #[cfg(test)]
@@ -121,6 +175,65 @@ mod tests {
         save_to(&path, &volumes).unwrap();
         assert_eq!(load_from(&path).unwrap(), volumes);
 
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn mode(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn saved_files_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cryptdeck-private-{}", std::process::id()));
+        let path = dir.join(FILE_NAME);
+        save_to(&path, &[PathBuf::from("/a.hc")]).unwrap();
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&path), 0o600);
+
+        // Neither a readable old file nor a leftover temporary one matters.
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, "leftover, longer than what is saved next".repeat(9)).unwrap();
+        for p in [&path, &tmp] {
+            fs::set_permissions(p, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        save_to(&path, &[PathBuf::from("/b.hc")]).unwrap();
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(load_from(&path).unwrap(), [PathBuf::from("/b.hc")]);
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn tightens_files_from_earlier_versions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cryptdeck-tighten-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        let names = [
+            "volumes.json",
+            "settings.json",
+            "update.log",
+            "update.log.old",
+        ];
+        for name in names.into_iter().chain(["other.txt"]) {
+            fs::write(dir.join(name), "").unwrap();
+            fs::set_permissions(dir.join(name), fs::Permissions::from_mode(0o644)).unwrap();
+        }
+
+        tighten(&dir, false);
+        assert_eq!(mode(&dir), 0o755);
+        for name in names {
+            assert_eq!(mode(&dir.join(name)), 0o600, "{name}");
+        }
+        assert_eq!(mode(&dir.join("other.txt")), 0o644);
+
+        tighten(&dir, true);
+        assert_eq!(mode(&dir), 0o700);
         fs::remove_dir_all(&dir).unwrap();
     }
 

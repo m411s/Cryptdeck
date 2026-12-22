@@ -23,7 +23,8 @@ use sha2::{Digest, Sha256};
 
 const REPOSITORY: &str = "m411s/Cryptdeck";
 const CHECKSUMS: &str = "SHA256SUMS.txt";
-const LOG_FILE: &str = "update.log";
+pub const LOG_FILE: &str = "update.log";
+pub const OLD_LOG_FILE: &str = "update.log.old";
 /// Past this size the log moves to `update.log.old` and starts over.
 const LOG_LIMIT: u64 = 256 * 1024;
 pub const RELEASES_PAGE: &str = "https://github.com/m411s/Cryptdeck/releases/latest";
@@ -340,15 +341,12 @@ pub fn log(message: &str) {
 
 fn append_log(path: &Path, message: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
+        crate::store::create_private_dir(dir)?;
     }
     if fs::metadata(path).is_ok_and(|m| m.len() > LOG_LIMIT) {
-        fs::rename(path, sibling(path, ".old"))?;
+        fs::rename(path, path.with_file_name(OLD_LOG_FILE))?;
     }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?;
+    let mut file = crate::store::open_private(path, fs::OpenOptions::new().append(true))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -495,6 +493,12 @@ mod tests {
             .unwrap()
             .ends_with("after rotating\n"));
         assert!(sibling(&path, ".old").exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!((mode(&dir), mode(&path)), (0o700, 0o600));
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 
