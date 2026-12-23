@@ -10,6 +10,10 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## 0.4.5 — 2026-12-23
 
+- **Security (Linux with udisks2):** unlocked volumes appear in the list again and can be locked. Up to 0.4.4, Cryptdeck
+  didn't recognise them after unlocking: **Lock all** and automatic locking skipped them, and the same volume could be
+  unlocked twice, which can damage its files. **Volumes unlocked with an earlier version may still be open:** check them
+  after updating.
 - **Security:** updates are signed with a key that isn't stored on GitHub. Cryptdeck installs an update only if the
   signature is right.
 - **Security:** downloads have a signed build provenance. It shows that GitHub Actions built them from this repository

@@ -1,6 +1,6 @@
 # Security review
 
-**Last reviewed:** 2026-12-23 · **Commit:** `1499376` (0.4.5) · **Open findings:** 1 Low, 2 Info
+**Last reviewed:** 2026-12-23 · **Commit:** `1499376` (0.4.5) · **Open findings:** 1 Low, 1 Info
 
 To report a vulnerability, see the [security policy](../SECURITY.md).
 
@@ -10,7 +10,7 @@ Reviewed by reading the code: both crates, the updater, packaging, the Flatpak m
 
 Not covered:
 
-- Tests on Windows or macOS, and tests with real volumes. No volume was unlocked and nothing ran as root.
+- Tests on Windows or macOS, and nothing ran as root. The initial review unlocked no volume; one test volume was used later, on Linux with udisks2 (SEC-014).
 - VeraCrypt, udisks2, cryptsetup and polkit themselves.
 - The source code of dependencies. The weekly `cargo-deny` check passed on 2026-12-21.
 
@@ -23,7 +23,7 @@ Not covered:
 
 ## Result
 
-No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005 in version 0.4.5. Older versions are still affected, so please update.
+No open Critical or High findings. The most serious one, SEC-014, was found later in a test with a real volume: up to 0.4.4, Cryptdeck didn't lock volumes unlocked through udisks2. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005 and SEC-014 in version 0.4.5. SEC-013 was fixed in the repository settings. Older versions are still affected, so please update.
 
 ## Findings
 
@@ -43,7 +43,8 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Fixed | Recognise the device by its full name, from the end of the line | Test `parses_paths_that_contain_a_device_name` |
 | [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Fixed | Compile them only into debug builds | `udisks.rs` `stand_in_service`, `autolock.rs` `connect` |
 | [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
-| [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Open | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-22 |
+| [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Fixed | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-23 |
+| [SEC-014](#sec-014-volumes-unlocked-through-udisks2-arent-locked) | Volumes unlocked through udisks2 aren't locked | High | Fixed | Recognise VeraCrypt volumes by the type udisks gives them | Tests `lists_unlocked_veracrypt_volumes`, `skips_other_encrypted_devices`, `unlocks_and_locks_a_real_volume` |
 
 ### SEC-001: Windows password on the command line
 
@@ -123,9 +124,15 @@ Up to 0.4.3, `CRYPTDECK_UDISKS_BUS=session` sends the password to a service on t
 
 ### SEC-013: GitHub accepts any action
 
-All actions in the workflows are pinned to commits today. The repository settings don't enforce it (`allowed_actions: all`, `sha_pinning_required: false`).
+Up to 2026-12-22, all actions in the workflows are pinned to commits, but the repository settings don't enforce it (`allowed_actions: all`, `sha_pinning_required: false`).
 
-**Recommendation:** Allow only the actions in use and require SHA pinning in the settings.
+**Fix (2026-12-23):** The settings allow only GitHub's own actions and the five others in use, and require SHA pinning. This also applies to actions used by other actions. A workflow with a new action needs a change in the settings first.
+
+### SEC-014: Volumes unlocked through udisks2 aren't locked
+
+Up to 0.4.4, Cryptdeck expects udisks2 to report no type for VeraCrypt volumes. udisks2 reports `crypto_TCRYPT` after unlocking, in every version checked from 2.9.4 to 2.11.2. Cryptdeck then doesn't list the unlocked volume. **Lock**, **Lock all** and automatic locking skip it, so it stays open although it looks locked. The check for volumes that are already unlocked fails too: the same file could be unlocked and mounted for writing twice, which can damage its file system. Both were reproduced with a real volume. This affects the default backend on Linux.
+
+**Fix (0.4.5):** Cryptdeck recognises VeraCrypt volumes by this type, or by the name udisks2 gives the unlocked device. Other encrypted devices are still skipped. A test unlocks, lists and locks a real volume. It needs udisks2, so it doesn't run in CI.
 
 ## Existing controls
 
@@ -155,4 +162,6 @@ These are documented limits, not formally accepted.
 | 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
 | 2026-12-23 | SEC-008, SEC-010 and SEC-011 fixed, released in 0.4.4 | `d03fbc7` |
 | 2026-12-23 | SEC-005 fixed, released in 0.4.5 | `1499376` |
-| 2026-12-23 | SEC-009 fixed, not released yet | Branch `fix/sec-009-memory` |
+| 2026-12-23 | SEC-009 fixed, not released yet | `f9c90cf` |
+| 2026-12-23 | SEC-013 fixed | Repository settings |
+| 2026-12-23 | SEC-014 found and fixed, released in 0.4.5 | Branch `fix/udisks-unlocked-volumes` |
