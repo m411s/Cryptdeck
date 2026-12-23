@@ -1,6 +1,6 @@
 # Security review
 
-**Last reviewed:** 2026-12-23 · **Commit:** `1499376` (0.4.5) · **Open findings:** 1 Low, 2 Info
+**Last reviewed:** 2026-12-23 · **Commit:** `1499376` (0.4.5) · **Open findings:** 1 Low, 1 Info
 
 To report a vulnerability, see the [security policy](../SECURITY.md).
 
@@ -23,7 +23,7 @@ Not covered:
 
 ## Result
 
-No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005 in version 0.4.5. Older versions are still affected, so please update.
+No Critical or High findings. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005 in version 0.4.5. SEC-013 was fixed in the repository settings. Older versions are still affected, so please update.
 
 ## Findings
 
@@ -43,7 +43,7 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Fixed | Recognise the device by its full name, from the end of the line | Test `parses_paths_that_contain_a_device_name` |
 | [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Fixed | Compile them only into debug builds | `udisks.rs` `stand_in_service`, `autolock.rs` `connect` |
 | [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
-| [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Open | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-22 |
+| [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Fixed | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-23 |
 
 ### SEC-001: Windows password on the command line
 
@@ -123,9 +123,9 @@ Up to 0.4.3, `CRYPTDECK_UDISKS_BUS=session` sends the password to a service on t
 
 ### SEC-013: GitHub accepts any action
 
-All actions in the workflows are pinned to commits today. The repository settings don't enforce it (`allowed_actions: all`, `sha_pinning_required: false`).
+Up to 2026-12-22, all actions in the workflows are pinned to commits, but the repository settings don't enforce it (`allowed_actions: all`, `sha_pinning_required: false`).
 
-**Recommendation:** Allow only the actions in use and require SHA pinning in the settings.
+**Fix (2026-12-23):** The settings allow only GitHub's own actions and the five others in use, and require SHA pinning. This also applies to actions used by other actions. A workflow with a new action needs a change in the settings first.
 
 ## Existing controls
 
@@ -155,4 +155,5 @@ These are documented limits, not formally accepted.
 | 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
 | 2026-12-23 | SEC-008, SEC-010 and SEC-011 fixed, released in 0.4.4 | `d03fbc7` |
 | 2026-12-23 | SEC-005 fixed, released in 0.4.5 | `1499376` |
-| 2026-12-23 | SEC-009 fixed, not released yet | Branch `fix/sec-009-memory` |
+| 2026-12-23 | SEC-009 fixed, not released yet | `f9c90cf` |
+| 2026-12-23 | SEC-013 fixed | Repository settings |
