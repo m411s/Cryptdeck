@@ -350,9 +350,7 @@ impl Backend for Udisks {
 /// Unlocked VeraCrypt volumes, with the object path of each unlocked
 /// (cleartext) device.
 ///
-/// LUKS and BitLocker devices are skipped: udisks identifies those, while
-/// VeraCrypt volumes have no recognisable header, so their encrypted
-/// device's `IdType` is empty.
+/// Other encrypted devices, such as LUKS and BitLocker, are skipped.
 fn unlocked_volumes(objects: &Objects) -> Vec<(String, MountedVolume)> {
     let mut found: Vec<(String, MountedVolume)> = objects
         .iter()
@@ -361,10 +359,7 @@ fn unlocked_volumes(objects: &Objects) -> Vec<(String, MountedVolume)> {
             let backing_path = object_prop(block, "CryptoBackingDevice")?;
             let backing = objects.get(backing_path.as_str())?;
             let backing_block = backing.get(IFACE_BLOCK)?;
-            if !string_prop(backing_block, "IdType")
-                .unwrap_or_default()
-                .is_empty()
-            {
+            if !is_veracrypt(backing_block, block) {
                 return None;
             }
             let volume = backing
@@ -389,6 +384,22 @@ fn unlocked_volumes(objects: &Objects) -> Vec<(String, MountedVolume)> {
         v.slot = i as u32 + 1;
     }
     found
+}
+
+/// Whether an encrypted device is a VeraCrypt volume, from its properties
+/// and those of its unlocked device.
+///
+/// VeraCrypt volumes have no recognisable header. udisks calls anything that
+/// looks random `crypto_unknown`, and `crypto_TCRYPT` once it has unlocked it
+/// as VeraCrypt. It can forget that, for example when it restarts; the name it
+/// gave the unlocked device (`tcrypt-…`) stays.
+fn is_veracrypt(encrypted: &Props, unlocked: &Props) -> bool {
+    match string_prop(encrypted, "IdType").as_deref() {
+        Some("crypto_TCRYPT") => true,
+        None | Some("" | "crypto_unknown") => path_prop(unlocked, "PreferredDevice")
+            .is_some_and(|d| d.as_os_str().as_bytes().starts_with(b"/dev/mapper/tcrypt-")),
+        Some(_) => false,
+    }
 }
 
 fn in_flatpak() -> bool {
@@ -512,6 +523,7 @@ fn object_prop(props: &Props, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zbus::zvariant::ObjectPath;
 
     #[test]
     fn parses_versions() {
@@ -529,6 +541,130 @@ mod tests {
             Some(PathBuf::from("/dev/loop0"))
         );
         assert_eq!(bytes_to_path(b"\0"), None);
+    }
+
+    fn owned<'a>(value: impl Into<Value<'a>>) -> OwnedValue {
+        value.into().try_into().unwrap()
+    }
+
+    fn path_value(path: &str) -> OwnedValue {
+        owned([path.as_bytes(), b"\0"].concat())
+    }
+
+    /// An unlocked and mounted container, as udisks describes it.
+    fn unlocked(id_type: &str, mapper: &str) -> Objects {
+        let object = |path: &'static str| owned(ObjectPath::try_from(path).unwrap());
+        let props = |list: Vec<(&str, OwnedValue)>| -> Props {
+            list.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+        };
+        let encrypted = HashMap::from([
+            (
+                IFACE_BLOCK.to_owned(),
+                props(vec![
+                    ("Device", path_value("/dev/loop3")),
+                    ("IdType", owned(id_type)),
+                    ("CryptoBackingDevice", object("/")),
+                ]),
+            ),
+            (
+                IFACE_LOOP.to_owned(),
+                props(vec![("BackingFile", path_value("/home/me/test.hc"))]),
+            ),
+        ]);
+        let cleartext = HashMap::from([
+            (
+                IFACE_BLOCK.to_owned(),
+                props(vec![
+                    ("Device", path_value("/dev/dm-2")),
+                    ("PreferredDevice", path_value(mapper)),
+                    ("IdType", owned("vfat")),
+                    ("CryptoBackingDevice", object("/blocks/loop3")),
+                ]),
+            ),
+            (
+                IFACE_FILESYSTEM.to_owned(),
+                props(vec![(
+                    "MountPoints",
+                    owned(vec![b"/run/media/me/TEST\0".to_vec()]),
+                )]),
+            ),
+        ]);
+        HashMap::from([
+            ("/blocks/loop3".to_owned(), encrypted),
+            ("/blocks/dm_2d2".to_owned(), cleartext),
+        ])
+    }
+
+    #[test]
+    fn lists_unlocked_veracrypt_volumes() {
+        // What udisks 2.9 to 2.11 report after unlocking, and after a restart.
+        for id_type in ["crypto_TCRYPT", "crypto_unknown", ""] {
+            let found = unlocked_volumes(&unlocked(id_type, "/dev/mapper/tcrypt-1795"));
+            assert_eq!(found.len(), 1, "IdType {id_type:?}");
+            let (path, volume) = &found[0];
+            assert_eq!(path, "/blocks/dm_2d2");
+            assert_eq!(volume.volume, Path::new("/home/me/test.hc"));
+            assert_eq!(volume.virtual_device, Path::new("/dev/dm-2"));
+            assert_eq!(
+                volume.mount_point.as_deref(),
+                Some(Path::new("/run/media/me/TEST"))
+            );
+        }
+    }
+
+    /// "Lock all" must not touch these.
+    #[test]
+    fn skips_other_encrypted_devices() {
+        for (id_type, mapper) in [
+            ("crypto_LUKS", "/dev/mapper/luks-1"),
+            ("BitLocker", "/dev/mapper/bitlk-1"),
+            // Plain dm-crypt, for example swap with a random key.
+            ("crypto_unknown", "/dev/mapper/cryptswap"),
+            ("", "/dev/mapper/cryptswap"),
+        ] {
+            let found = unlocked_volumes(&unlocked(id_type, mapper));
+            assert!(found.is_empty(), "{id_type:?} {mapper}");
+        }
+    }
+
+    /// Unlocks, lists and locks a real volume through the system's udisks:
+    ///
+    /// ```text
+    /// veracrypt --text --create /tmp/test.hc --size=5M --pim=1 \
+    ///   --password=test-only-not-secret-1 --volume-type=normal --encryption=AES \
+    ///   --hash=sha-512 --filesystem=FAT --keyfiles= --random-source=/dev/urandom
+    /// CRYPTDECK_TEST_VOLUME=/tmp/test.hc cargo test -p cryptdeck-core -- --ignored real_volume
+    /// ```
+    #[test]
+    #[ignore = "needs udisks2 and a test volume"]
+    fn unlocks_and_locks_a_real_volume() {
+        let volume = PathBuf::from(std::env::var_os("CRYPTDECK_TEST_VOLUME").unwrap())
+            .canonicalize()
+            .unwrap();
+        let udisks = Udisks::connect().unwrap();
+        let request = MountRequest {
+            volume: volume.clone(),
+            mount_point: None,
+            password: "test-only-not-secret-1".into(),
+            pim: Some(1),
+            keyfiles: Vec::new(),
+            read_only: false,
+            hidden: false,
+        };
+        let find = || {
+            let list = udisks.list().unwrap();
+            list.into_iter().find(|v| v.volume == volume)
+        };
+        assert!(find().is_none(), "lock the test volume first");
+        udisks.mount(&request).unwrap();
+        let mounted = find().expect("the unlocked volume isn't listed");
+        let again = udisks.mount(&request);
+        let file = mounted.mount_point.as_ref().unwrap().join("test.txt");
+        let written = std::fs::write(&file, "test").and_then(|()| std::fs::read(&file));
+        udisks.dismount(&mounted).unwrap();
+        assert!(matches!(again, Err(Error::AlreadyMounted)), "{again:?}");
+        assert_eq!(written.unwrap(), b"test");
+        assert!(find().is_none());
     }
 
     #[test]
