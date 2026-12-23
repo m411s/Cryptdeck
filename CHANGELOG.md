@@ -5,9 +5,6 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
-- **Security:** Cryptdeck overwrites all memory it frees, including the copies of passwords and keyfiles that libraries
-  make. On Linux and macOS, a crash no longer writes its memory to a core dump.
-
 ## 0.4.5 — 2026-12-23
 
 - **Security (Linux with udisks2):** unlocked volumes appear in the list again and can be locked. Up to 0.4.4, Cryptdeck
@@ -18,6 +15,8 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
   signature is right.
 - **Security:** downloads have a signed build provenance. It shows that GitHub Actions built them from this repository
   ([how to check](docs/deployment.md#check-a-download)).
+- **Security:** Cryptdeck overwrites all memory it frees, including the copies of passwords and keyfiles that libraries
+  make. On Linux and macOS, a crash no longer writes its memory to a core dump.
 - **Security:** the updater refuses redirects to unencrypted addresses.
 
 ## 0.4.4 — 2026-12-23
