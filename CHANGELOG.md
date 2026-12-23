@@ -5,6 +5,9 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
+- **Security:** Cryptdeck overwrites all memory it frees, including the copies of passwords and keyfiles that libraries
+  make. On Linux and macOS, a crash no longer writes its memory to a core dump.
+
 ## 0.4.5 — 2026-12-23
 
 - **Security:** updates are signed with a key that isn't stored on GitHub. Cryptdeck installs an update only if the

@@ -177,8 +177,11 @@ fixed and open findings. Known limitations are listed below.
 - With the VeraCrypt CLI, the password is written to VeraCrypt's stdin
   (`--stdin`), so it never appears in the process list or in shell history.
 - Inside Cryptdeck, the password is held in `secrecy`/`zeroize` types and
-  wiped after a successful mount. iced's text input keeps its own copy while
-  you're typing, and Cryptdeck can't wipe that copy.
+  wiped after a successful mount. The text input and the D-Bus library make
+  more copies of passwords and keyfiles. Cryptdeck overwrites all memory it
+  frees, so these copies go too once they're no longer needed. Copies on the
+  stack or in swap space aren't covered, so use encrypted swap. Core dumps
+  are turned off on Linux and macOS.
 - With the VeraCrypt CLI, mounting needs root. When Cryptdeck isn't running as root, it runs
   `veracrypt` through `pkexec`, which shows your desktop's polkit password
   dialog. A dedicated, narrowly scoped helper with its own polkit policy is
