@@ -55,6 +55,15 @@ Flatpak sandbox) and can read volume files in your home folder and on
 removable drives under `/media` and `/run/media`. Unlocking whole
 partitions or drives (`/dev/…`) isn't available in the Flatpak.
 
+To limit it to one folder in your home folder, for example `~/Volumes`, run
+this and restart Cryptdeck. Keep your volumes and keyfiles in that folder:
+
+```bash
+flatpak override --user --nofilesystem=home --filesystem=~/Volumes io.github.m411s.Cryptdeck
+```
+
+`flatpak override --user --reset io.github.m411s.Cryptdeck` undoes it.
+
 ### udisks2 setup (Linux)
 
 A VeraCrypt volume has no visible header: without the password it looks

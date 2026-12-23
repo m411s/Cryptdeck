@@ -42,7 +42,7 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Open | Overwrite freed memory and turn off core dumps | Tests `freed_memory_is_wiped`, `dbus_messages_are_wiped`, `a_crash_leaves_no_core_dump`; not released yet |
 | [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Fixed | Recognise the device by its full name, from the end of the line | Test `parses_paths_that_contain_a_device_name` |
 | [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Fixed | Compile them only into debug builds | `udisks.rs` `stand_in_service`, `autolock.rs` `connect` |
-| [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
+| [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Let users limit access to one folder | `io.github.m411s.Cryptdeck.yml` |
 | [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Fixed | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-23 |
 | [SEC-014](#sec-014-volumes-unlocked-through-udisks2-arent-locked) | Volumes unlocked through udisks2 aren't locked | High | Fixed | Recognise VeraCrypt volumes by the type udisks gives them | Tests `lists_unlocked_veracrypt_volumes`, `skips_other_encrypted_devices`, `unlocks_and_locks_a_real_volume` |
 
@@ -120,7 +120,9 @@ Up to 0.4.3, `CRYPTDECK_UDISKS_BUS=session` sends the password to a service on t
 
 `--filesystem=home` lets a compromised Cryptdeck change files such as `~/.bashrc` and so leave the sandbox. Write access is needed for volumes, but not for the whole home folder.
 
-**Recommendation:** Check whether the file chooser portal and the document store work with `LoopSetup`.
+Handing over single files through the file chooser portal doesn't work. This was tested on 2026-12-23 with a real volume, udisks 2.11.2 and the freedesktop 25.08 runtime: udisks2 creates the loop device but doesn't recognise a file from the document store. It gives up with a timeout and leaves the loop device behind. Access to a single folder works, without access to the rest of the home folder.
+
+**Recommendation:** Keep access to the home folder as the default, so that volumes work wherever they are. The README explains how to limit it to one folder. Check the portal again when udisks2 changes.
 
 ### SEC-013: GitHub accepts any action
 
