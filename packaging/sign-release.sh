@@ -63,7 +63,9 @@ echo "Sign only if you know these changes and the commits above belong to them."
 read -r -p "Sign and publish $tag? Type the version to continue: " answer
 [ "${answer#v}" = "$version" ] || die "Stopped. $tag is still a draft."
 
-ssh-keygen -q -Y sign -f "$key" -n cryptdeck-release < "$sums" > "$sums.sig"
+# Writes $sums.sig. The file is an argument because ssh-keygen only asks for
+# the passphrase when its standard input is the terminal.
+ssh-keygen -q -Y sign -f "$key" -n cryptdeck-release "$sums"
 ssh-keygen -Y verify -f "$signers" -I release@cryptdeck -n cryptdeck-release \
   -s "$sums.sig" < "$sums" || die "This key isn't in packaging/release-signers."
 
