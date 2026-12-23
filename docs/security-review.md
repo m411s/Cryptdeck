@@ -1,6 +1,6 @@
 # Security review
 
-**Last reviewed:** 2026-12-23 · **Commit:** `1499376` (0.4.5) · **Open findings:** 1 Low, 1 Info
+**Last reviewed:** 2026-12-23 · **Commit:** `c1ab294` (0.4.5) · **Open findings:** 1 Info
 
 To report a vulnerability, see the [security policy](../SECURITY.md).
 
@@ -23,7 +23,7 @@ Not covered:
 
 ## Result
 
-No open Critical or High findings. The most serious one, SEC-014, was found later in a test with a real volume: up to 0.4.4, Cryptdeck didn't lock volumes unlocked through udisks2. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005 and SEC-014 in version 0.4.5. SEC-013 was fixed in the repository settings. Older versions are still affected, so please update.
+No open Critical or High findings. The most serious one, SEC-014, was found later in a test with a real volume: up to 0.4.4, Cryptdeck didn't lock volumes unlocked through udisks2. Cryptdeck does no cryptography itself, keeps passwords off the command line on Linux and uses udisks2 without root rights by default. SEC-001, SEC-002, SEC-003, SEC-004, SEC-006 and SEC-007 are fixed in version 0.4.3. SEC-008, SEC-010 and SEC-011 are fixed in version 0.4.4, SEC-005, SEC-009 and SEC-014 in version 0.4.5. SEC-013 was fixed in the repository settings. Older versions are still affected, so please update.
 
 ## Findings
 
@@ -39,10 +39,10 @@ Severity: **Critical**, **High**, **Medium**, **Low**, **Info**. Status: **Open*
 | [SEC-006](#sec-006-root-ownership-check-can-be-deceived) | Root ownership check can be deceived | Low | Fixed | Accept `veracrypt` only from fixed system folders | Tests `trusts_only_the_system_program_folders`, `refuses_root_owned_files_elsewhere`; FUSE image now refused |
 | [SEC-007](#sec-007-update-can-replace-another-apps-appimage) | Update can replace another app's AppImage | Low | Fixed | Use `APPIMAGE` only when Cryptdeck runs from that AppImage | Test `only_our_own_appimage_counts` |
 | [SEC-008](#sec-008-volume-list-may-be-readable-by-other-users) | Volume list may be readable by other users | Low | Fixed | Create the config folder with mode 0700 and files with 0600 | Tests `saved_files_are_private`, `tightens_files_from_earlier_versions` |
-| [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Open | Overwrite freed memory and turn off core dumps | Tests `freed_memory_is_wiped`, `dbus_messages_are_wiped`, `a_crash_leaves_no_core_dump`; not released yet |
+| [SEC-009](#sec-009-password-and-keyfile-copies-stay-in-memory) | Password and keyfile copies stay in memory | Low | Fixed | Overwrite freed memory and turn off core dumps | Tests `freed_memory_is_wiped`, `dbus_messages_are_wiped`, `a_crash_leaves_no_core_dump` |
 | [SEC-010](#sec-010-volume-list-of-the-veracrypt-cli-can-be-misread) | Volume list of the VeraCrypt CLI can be misread | Info | Fixed | Recognise the device by its full name, from the end of the line | Test `parses_paths_that_contain_a_device_name` |
 | [SEC-011](#sec-011-test-switches-work-in-release-builds) | Test switches work in release builds | Info | Fixed | Compile them only into debug builds | `udisks.rs` `stand_in_service`, `autolock.rs` `connect` |
-| [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Evaluate the file chooser portal | `io.github.m411s.Cryptdeck.yml` |
+| [SEC-012](#sec-012-flatpak-has-write-access-to-the-home-folder) | Flatpak has write access to the home folder | Info | Open | Let users limit access to one folder | `io.github.m411s.Cryptdeck.yml` |
 | [SEC-013](#sec-013-github-accepts-any-action) | GitHub accepts any action | Info | Fixed | Allow only selected actions and require SHA pinning | Repository settings on 2026-12-23 |
 | [SEC-014](#sec-014-volumes-unlocked-through-udisks2-arent-locked) | Volumes unlocked through udisks2 aren't locked | High | Fixed | Recognise VeraCrypt volumes by the type udisks gives them | Tests `lists_unlocked_veracrypt_volumes`, `skips_other_encrypted_devices`, `unlocks_and_locks_a_real_volume` |
 
@@ -100,7 +100,7 @@ Up to 0.4.3, `volumes.json` and `update.log` get the default permissions of the 
 
 Up to 0.4.5, the README names only the copy in iced's text input. With udisks2 there are more: the contents of keyfiles are copied into plain vectors, and the D-Bus message contains the password and the keyfiles. None of them are wiped. They can end up in swap space or in a core dump after a crash.
 
-**Fix (not released yet):** Cryptdeck overwrites all heap memory when it's freed, including the copies made by iced and zbus. The tests search the memory of the running process for a test password, and they fail without the fix. On Linux and macOS, the core dump limit prevents dumps. `PR_SET_DUMPABLE` isn't used, because desktop portals then refuse requests from Cryptdeck, which breaks file dialogs.
+**Fix (0.4.5):** Cryptdeck overwrites all heap memory when it's freed, including the copies made by iced and zbus. The tests search the memory of the running process for a test password, and they fail without the fix. On Linux and macOS, the core dump limit prevents dumps. `PR_SET_DUMPABLE` isn't used, because desktop portals then refuse requests from Cryptdeck, which breaks file dialogs.
 
 Copies on the stack or in swap space can remain, and so can copies held by udisks2 or VeraCrypt. While a volume is being unlocked, the password is in memory.
 
@@ -120,7 +120,9 @@ Up to 0.4.3, `CRYPTDECK_UDISKS_BUS=session` sends the password to a service on t
 
 `--filesystem=home` lets a compromised Cryptdeck change files such as `~/.bashrc` and so leave the sandbox. Write access is needed for volumes, but not for the whole home folder.
 
-**Recommendation:** Check whether the file chooser portal and the document store work with `LoopSetup`.
+Handing over single files through the file chooser portal doesn't work. This was tested on 2026-12-23 with a real volume, udisks 2.11.2 and the freedesktop 25.08 runtime: udisks2 creates the loop device but doesn't recognise a file from the document store. It gives up with a timeout and leaves the loop device behind. Access to a single folder works, without access to the rest of the home folder.
+
+**Recommendation:** Keep access to the home folder as the default, so that volumes work wherever they are. The README explains how to limit it to one folder. Check the portal again when udisks2 changes.
 
 ### SEC-013: GitHub accepts any action
 
@@ -162,6 +164,6 @@ These are documented limits, not formally accepted.
 | 2026-12-22 | SEC-001 and the fixes above released in 0.4.3, open findings checked again | `24a08c7` |
 | 2026-12-23 | SEC-008, SEC-010 and SEC-011 fixed, released in 0.4.4 | `d03fbc7` |
 | 2026-12-23 | SEC-005 fixed, released in 0.4.5 | `1499376` |
-| 2026-12-23 | SEC-009 fixed, not released yet | `f9c90cf` |
+| 2026-12-23 | SEC-009 fixed, released in 0.4.5 | `f9c90cf` |
 | 2026-12-23 | SEC-013 fixed | Repository settings |
-| 2026-12-23 | SEC-014 found and fixed, released in 0.4.5 | Branch `fix/udisks-unlocked-volumes` |
+| 2026-12-23 | SEC-014 found and fixed, released in 0.4.5 | `c1ab294` |
