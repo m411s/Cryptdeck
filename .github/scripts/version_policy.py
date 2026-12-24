@@ -2,11 +2,10 @@
 import argparse
 import json
 import os
-import tomllib
-import xml.etree.ElementTree as ET
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 NUMBER = r"(0|[1-9][0-9]*)"
@@ -48,56 +47,92 @@ def manifest(source, ref=None):
         return Path(path).read_text()
 
     if source == "cargo":
-        return tomllib.loads(read("Cargo.toml"))["workspace"]["package"]["version"]
+        import tomllib
+
+        version = tomllib.loads(read("Cargo.toml"))["workspace"]["package"]["version"]
+        packages = tomllib.loads(read("Cargo.lock"))["package"]
+        for name in ("cryptdeck", "cryptdeck-core"):
+            if [p["version"] for p in packages if p["name"] == name and "source" not in p] != [version]:
+                raise ValueError(f"Update Cargo.lock for {name}")
+        return version
     if source == "dotnet":
         project = ET.fromstring(read("src/Chlaemmerli/Chlaemmerli.csproj"))
         return project.findtext("./PropertyGroup/Version")
     if source == "npm":
-        version = json.loads(read("package.json"))["version"]
+        package = json.loads(read("package.json"))
+        if "version" not in package and ref:
+            return None
+        version = package["version"]
         lock = json.loads(read("package-lock.json"))
         if (lock["version"], lock["packages"][""]["version"]) != (version, version):
             raise ValueError("Update package-lock.json with package.json")
         return version
     if source == "python":
-        match = re.search(r'^RELEASE = "([^"]+)"$', read("server.py"), re.M)
-        if match:
-            return match[1]
+        import ast
+
+        tree = ast.parse(read("server.py"))
+        values = [node.value for node in tree.body if isinstance(node, ast.Assign)
+                  and any(isinstance(t, ast.Name) and t.id == "RELEASE" for t in node.targets)]
+        if not values and ref:
+            return None
+        if len(values) == 1:
+            return ast.literal_eval(values[0])
     raise ValueError("Missing product version")
 
 
 def validate_manifest(tags):
     config = json.loads(Path(".github/version.json").read_text())
     source, profile = config["source"], config["profile"]
-    for tag in tags:
-        key(tag[1:], profile)
+    if profile not in ("quest", "stable", "all"):
+        raise ValueError("Unknown release profile")
     if source == "tags":
         return
     version = manifest(source)
     key(version, profile)
     base = os.getenv("BASE")
-    if base:
-        try:
-            previous = manifest(source, base)
-        except (KeyError, ValueError):
-            # First adoption in repositories without a version.
-            previous = None
-        if previous == version:
-            return
-        if previous:
-            tags = tags + ["v" + previous]
-        check(version, tags, profile)
+    previous = manifest(source, base) if base else None
+    if previous == version:
+        return
+    if previous is not None:
+        key(previous, profile)
+        tags = tags + ["v" + previous]
+    if not base:
+        # A manual check may run on the already published version.
+        tags = [tag for tag in tags if tag != "v" + version]
+    check(version, tags, profile)
+
+
+def bump(version, part):
+    major, minor, patch, stage, _ = key(version)
+    if part == "final":
+        if stage == 3:
+            raise ValueError("Only a prerelease can be finalized")
+    elif part == "major":
+        major, minor, patch = major + 1, 0, 0
+    elif part == "minor":
+        minor, patch = minor + 1, 0
+    elif part == "patch":
+        patch += 1
+    else:
+        raise ValueError("Unknown increment")
+    return f"{major}.{minor}.{patch}"
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("version", nargs="?")
     parser.add_argument("--profile", choices=["all", "stable", "quest"], default="all")
     parser.add_argument("--manifest", action="store_true")
     parser.add_argument("--title")
+    parser.add_argument("--bump", choices=["major", "minor", "patch", "final"])
     parser.add_argument("--tags", action="store_true", help="Compare with all local release tags")
     parser.add_argument("--current-tag", action="store_true", help="Triggered by the candidate tag")
     args = parser.parse_args()
     tags = subprocess.check_output(["git", "tag", "-l", "v*"], text=True).splitlines()
+    # A rejected malformed push must not permanently block unrelated PRs.
+    for tag in tags:
+        if not VERSION.fullmatch(tag[1:]):
+            print(f"Ignoring non-product tag {tag!r}", file=sys.stderr)
     if args.manifest:
         validate_manifest(tags)
         return
@@ -105,6 +140,12 @@ def main():
         major = max((key(t[1:])[0] for t in tags if VERSION.fullmatch(t[1:])), default=0)
         print("Suggested bump:", suggestion(args.title, major))
     if args.version is not None:
+        key(args.version, args.profile)
+        if args.bump:
+            candidate = bump(args.version, args.bump)
+            check(candidate, tags, args.profile)
+            print(candidate)
+            return
         if args.current_tag:
             tag = "v" + args.version
             target = subprocess.check_output(["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"], text=True)

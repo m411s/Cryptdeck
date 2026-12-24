@@ -72,15 +72,13 @@ jobs:
             [[ "$GITHUB_REF" == refs/heads/main ]] \
               || fail "Releases can only be made from main (this run is on $GITHUB_REF_NAME)"
             tag="v${INPUT_VERSION#v}"
-            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
-              fail "Tag $tag already exists. Bump the version in Cargo.toml first."
-            fi
           fi
 
           if [[ -n "$tag" ]]; then
             mode=--tags
             if [[ "$GITHUB_REF" == refs/tags/v* ]]; then mode=--current-tag; fi
-            python3 .github/scripts/version_policy.py "$mode" "${tag#v}"
+            python3 .github/scripts/version_policy.py "$mode" -- "${tag#v}"
+            python3 .github/scripts/version_policy.py --manifest
             git merge-base --is-ancestor HEAD origin/main
             [[ "$tag" == "v$cargo_version" ]] \
               || fail "Version $tag doesn't match Cargo.toml ($cargo_version)"

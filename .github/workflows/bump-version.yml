@@ -6,7 +6,7 @@ on:
       bump:
         description: Which part of the version to increase
         type: choice
-        options: [patch, minor, major]
+        options: [patch, minor, major, final]
         default: patch
 
 permissions:
@@ -37,24 +37,14 @@ jobs:
         run: |
           current=$(cargo metadata --no-deps --format-version 1 \
             | jq -r '.packages[] | select(.name == "cryptdeck") | .version')
-          IFS=. read -r major minor patch <<< "${current%%-*}"
-          case "$BUMP" in
-            major) next="$((major + 1)).0.0" ;;
-            minor) next="$major.$((minor + 1)).0" ;;
-            patch) next="$major.$minor.$((patch + 1))" ;;
-            *) echo "::error::Unknown bump '$BUMP'"; exit 1 ;;
-          esac
-          python3 .github/scripts/version_policy.py --tags "$next"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$next" >/dev/null; then
-            echo "::error::v$next has already been released"
-            exit 1
-          fi
+          next=$(python3 .github/scripts/version_policy.py --bump "$BUMP" -- "$current")
           # The workspace version is the first `version =` line in Cargo.toml.
           sed -i "0,/^version = \".*\"/s//version = \"$next\"/" Cargo.toml
           cargo update --workspace
           # Add the release to the Flatpak/AppStream metadata, newest first.
           sed -i "0,/<releases>/s//<releases>\n    <release version=\"$next\" date=\"$(date -u +%F)\"\/>/" \
             packaging/flatpak/io.github.m411s.Cryptdeck.metainfo.xml
+          python3 .github/scripts/version_policy.py --manifest
           echo "Bumped $current -> $next"
           echo "version=$next" >> "$GITHUB_OUTPUT"
       - id: commit
