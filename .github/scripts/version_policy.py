@@ -1,0 +1,123 @@
+"""Shared release policy. Update from project-standards via sync.py."""
+import argparse
+import json
+import os
+import tomllib
+import xml.etree.ElementTree as ET
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+NUMBER = r"(0|[1-9][0-9]*)"
+VERSION = re.compile(r"\.".join([NUMBER] * 3) + rf"(?:-(alpha|beta|rc)\.{NUMBER})?")
+
+
+def key(version, profile="all"):
+    match = VERSION.fullmatch(version) if isinstance(version, str) else None
+    if not match:
+        raise ValueError(f"Invalid product version {version!r}")
+    major, minor, patch, stage, serial = match.groups()
+    if stage and (profile == "stable" or (profile == "quest" and stage != "rc")):
+        raise ValueError(f"Unsupported prerelease {version!r}")
+    return (int(major), int(minor), int(patch),
+            ("alpha", "beta", "rc", None).index(stage), int(serial or 0))
+
+
+def check(version, tags, profile="all"):
+    candidate = key(version, profile)
+    for tag in tags:
+        if tag.startswith("v") and VERSION.fullmatch(tag[1:]) and candidate <= key(tag[1:]):
+            raise ValueError(f"{version} must be newer than {tag}")
+
+
+def suggestion(title, major):
+    match = re.fullmatch(r"(feat|fix|perf|revert|docs|test|ci|build|refactor|chore|style)(?:\([^)]+\))?(!)?: \S.*", title)
+    if not match:
+        raise ValueError("Use a Conventional Commit title, e.g. fix: handle empty input")
+    kind, breaking = match.groups()
+    if breaking:
+        return "major" if major else "minor (breaking)"
+    return {"feat": "minor", "fix": "patch", "perf": "patch", "revert": "review"}.get(kind, "none")
+
+
+def manifest(source, ref=None):
+    def read(path):
+        if ref:
+            return subprocess.check_output(["git", "show", f"{ref}:{path}"], text=True)
+        return Path(path).read_text()
+
+    if source == "cargo":
+        return tomllib.loads(read("Cargo.toml"))["workspace"]["package"]["version"]
+    if source == "dotnet":
+        project = ET.fromstring(read("src/Chlaemmerli/Chlaemmerli.csproj"))
+        return project.findtext("./PropertyGroup/Version")
+    if source == "npm":
+        version = json.loads(read("package.json"))["version"]
+        lock = json.loads(read("package-lock.json"))
+        if (lock["version"], lock["packages"][""]["version"]) != (version, version):
+            raise ValueError("Update package-lock.json with package.json")
+        return version
+    if source == "python":
+        match = re.search(r'^RELEASE = "([^"]+)"$', read("server.py"), re.M)
+        if match:
+            return match[1]
+    raise ValueError("Missing product version")
+
+
+def validate_manifest(tags):
+    config = json.loads(Path(".github/version.json").read_text())
+    source, profile = config["source"], config["profile"]
+    for tag in tags:
+        key(tag[1:], profile)
+    if source == "tags":
+        return
+    version = manifest(source)
+    key(version, profile)
+    base = os.getenv("BASE")
+    if base:
+        try:
+            previous = manifest(source, base)
+        except (KeyError, ValueError):
+            # First adoption in repositories without a version.
+            previous = None
+        if previous == version:
+            return
+        if previous:
+            tags = tags + ["v" + previous]
+        check(version, tags, profile)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("version", nargs="?")
+    parser.add_argument("--profile", choices=["all", "stable", "quest"], default="all")
+    parser.add_argument("--manifest", action="store_true")
+    parser.add_argument("--title")
+    parser.add_argument("--tags", action="store_true", help="Compare with all local release tags")
+    parser.add_argument("--current-tag", action="store_true", help="Triggered by the candidate tag")
+    args = parser.parse_args()
+    tags = subprocess.check_output(["git", "tag", "-l", "v*"], text=True).splitlines()
+    if args.manifest:
+        validate_manifest(tags)
+        return
+    if args.title is not None:
+        major = max((key(t[1:])[0] for t in tags if VERSION.fullmatch(t[1:])), default=0)
+        print("Suggested bump:", suggestion(args.title, major))
+    if args.version is not None:
+        if args.current_tag:
+            tag = "v" + args.version
+            target = subprocess.check_output(["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"], text=True)
+            if target != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True):
+                raise ValueError("Release tag does not identify the checked-out commit")
+            tags.remove(tag)
+        check(args.version, tags if args.tags or args.current_tag else [], args.profile)
+    elif args.title is None:
+        parser.error("Supply a version or PR title")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ValueError as error:
+        sys.exit(str(error))
