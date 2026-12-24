@@ -276,6 +276,9 @@ jobs:
           path: dist/*
 
   publish:
+    concurrency:
+      group: release-assets-${{ needs.version.outputs.tag }}
+      cancel-in-progress: false
     if: needs.version.outputs.publish == 'true'
     needs: [version, linux, macos, windows, flatpak]
     runs-on: ubuntu-latest
@@ -294,7 +297,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          # Only a token with write access lists drafts. A draft has no Git tag yet.
+          # API failures must never look like an empty release list.
+          set -o pipefail
           state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | [.tag_name, (if .draft then "draft" else "published" end)] | @tsv' |
             awk -F'\t' -v tag="$TAG" '$1 == tag {print $2}' | sort -u | paste -sd, -)

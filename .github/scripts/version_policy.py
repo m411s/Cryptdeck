@@ -83,11 +83,8 @@ def manifest(source, ref=None):
 
 
 def settings():
-    path = Path(".github/version.json")
-    if not path.exists():  # called from a subdirectory
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
-        path = Path(top or ".") / ".github/version.json"
-    return path
+    top = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
+    return Path(top) / ".github/version.json"
 
 
 def configuration():
@@ -106,6 +103,9 @@ def validate_manifest(tags):
     base = os.getenv("BASE")
     previous, readable = None, True
     if base:
+        if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"],
+                          stdout=subprocess.DEVNULL).returncode:
+            raise ValueError("The comparison commit is unavailable")
         try:
             previous = manifest(source, base)
             if previous is not None:
@@ -129,6 +129,8 @@ def validate_manifest(tags):
 
 def bump(version, part):
     major, minor, patch, stage, _ = key(version)
+    if stage != 3 and part == "patch":
+        return f"{major}.{minor}.{patch}"
     if part == "final":
         if stage == 3:
             raise ValueError("Only a prerelease can be finalized")
@@ -156,12 +158,17 @@ def main():
     parser.add_argument("--tags", action="store_true", help="Compare with all local release tags")
     parser.add_argument("--current-tag", action="store_true", help="Triggered by the candidate tag")
     args = parser.parse_args()
+    if args.tags or args.current_tag or args.bump or args.manifest:
+        shallow = subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"], text=True)
+        if shallow.strip() != "false":
+            raise ValueError("Release checks require full history and tags (fetch-depth: 0)")
     tags = subprocess.check_output(["git", "tag", "-l", "v*"], text=True).splitlines()
     # A rejected malformed push must not permanently block unrelated PRs.
     for tag in tags:
         if not VERSION.fullmatch(tag[1:]):
             print(f"Ignoring non-product tag {tag!r}", file=sys.stderr)
     if args.manifest:
+        os.chdir(settings().parent.parent)
         validate_manifest(tags)
         return
     if args.title is not None:
@@ -173,19 +180,21 @@ def main():
         key(args.version, args.profile)
         for other in args.after:
             key(other)
-            tags.append("v" + other)
+        extra = ["v" + v for v in args.after]
         if args.bump:
             candidate = bump(args.version, args.bump)
-            check(candidate, tags, args.profile)
+            check(candidate, tags + extra, args.profile)
             print(candidate)
             return
         if args.current_tag:
             tag = "v" + args.version
+            if tag not in tags:
+                raise ValueError(f"Missing release tag {tag}")
             target = subprocess.check_output(["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"], text=True)
             if target != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True):
                 raise ValueError("Release tag does not identify the checked-out commit")
             tags.remove(tag)
-        check(args.version, tags if args.tags or args.current_tag else ["v" + v for v in args.after], args.profile)
+        check(args.version, (tags if args.tags or args.current_tag else []) + extra, args.profile)
     elif args.title is None:
         parser.error("Supply a version or PR title")
 
@@ -193,5 +202,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ValueError as error:
+    except (ValueError, KeyError, OSError, ET.ParseError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
