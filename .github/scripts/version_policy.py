@@ -202,5 +202,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, KeyError, OSError, ET.ParseError, subprocess.CalledProcessError) as error:
+    except KeyError as error:
+        sys.exit(f"Missing entry {error} in the manifest or .github/version.json")
+    except (ValueError, TypeError, SyntaxError, OSError, ET.ParseError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
