@@ -14,7 +14,7 @@ on:
   push:
     tags: ["v*"]
     branches: ["**"]
-    # Not evaluated for tag pushes, so tags always build.
+    # Not evaluated for tag pushes, so tags always trigger the workflow.
     paths:
       - ".github/workflows/release.yml"
       - "packaging/**"
@@ -51,6 +51,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
       publish: ${{ steps.v.outputs.publish }}
+      published: ${{ steps.release.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,11 +96,28 @@ jobs:
             echo "version=$cargo_version-dev.$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
+      # Publishing a draft can trigger another tag push. The publish job
+      # checks again with write access to catch drafts and concurrent releases.
+      - name: Check for a published release before building
+        id: release
+        if: steps.v.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -s --arg tag "$TAG" 'any(.[][]; .tag_name == $tag and .draft == false)')
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          if [[ "$published" == true ]]; then
+            echo "::notice::$TAG is already published. Skipping builds."
+          fi
 
   # License notices of every crate built into Cryptdeck, shipped with each
   # download (MIT, BSD and Apache require it for binaries). See about.toml.
   third-party-licenses:
     needs: version
+    if: needs.version.outputs.published != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,6 +226,7 @@ jobs:
 
   flatpak-sources:
     needs: version
+    if: needs.version.outputs.published != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
