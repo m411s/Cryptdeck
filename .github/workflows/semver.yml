@@ -1,0 +1,37 @@
+name: SemVer
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check product version
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          # The event's base can be stale. The first parent of the PR merge commit is the main it was tested with.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git rev-parse --verify --quiet "HEAD^2^{commit}" >/dev/null ||
+              { echo "::error::Expected the merge commit of the pull request"; exit 1; }
+            BASE=$(git rev-parse --verify "HEAD^1^{commit}")
+          else
+            BASE=$QUEUE_BASE
+          fi
+          export BASE
+          python3 .github/scripts/version_policy.py --manifest
+      - name: Suggest release increment
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: python3 .github/scripts/version_policy.py --title="$TITLE" >> "$GITHUB_STEP_SUMMARY"

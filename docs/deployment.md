@@ -6,7 +6,7 @@ Cryptdeck has no servers. Users get it from [GitHub Releases](https://github.com
 
 Move the entries under **Unreleased** in the [changelog](../CHANGELOG.md) to the new version and add the date. The
 workflows don't do this. Also update the places marked "not released yet" in the README, `PRIVACY.md` and the
-[roadmap](roadmap.md). Push both to `main` before you start the release.
+[roadmap](roadmap.md). Merge both via a reviewed PR before you start the release.
 
 ## Publish a release
 
@@ -15,13 +15,17 @@ nothing until the second step.
 
 ### 1. Build the draft
 
-**One click (recommended):** open **Actions → Bump version and release →
+**Recommended:** open **Actions → Prepare release PR →
 Run workflow**, pick `patch` (0.1.0 → 0.1.1), `minor` (0.1.0 → 0.2.0) or
 `major` (0.1.0 → 1.0.0), and choose **Run workflow**. It updates the version
-in `Cargo.toml` and `Cargo.lock`, commits that to `main`, then builds the
-draft.
+in `Cargo.toml` and `Cargo.lock`, pushes a release branch and shows a comparison link in the run summary.
+Open the PR from that link to start normal CI. Review the notes and merge after checks pass.
+Auto release builds the draft from the merged commit.
+The build never replaces an existing draft or release. To rebuild a version, delete its draft first.
+Use stable versions only. An installed prerelease can't update itself yet.
+Give every pull request a Conventional Commits title such as `fix: …`, `feat: …` or `docs: …`, with `!` before the colon for a breaking change. The SemVer check rejects other titles and suggests the version increment. It skips bot pull requests.
 
-The one-click workflow also adds the release to the Flatpak metadata
+The preparation workflow also adds the release to the Flatpak metadata
 (`packaging/flatpak/io.github.m411s.Cryptdeck.metainfo.xml`). When bumping
 by hand, add a `<release>` entry there too; the release build warns if
 it's missing.
