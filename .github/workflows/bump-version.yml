@@ -6,7 +6,7 @@ on:
       bump:
         description: Which part of the version to increase
         type: choice
-        options: [patch, minor, major, final]
+        options: [patch, minor, major]
         default: patch
 
 permissions:

@@ -31,7 +31,9 @@ def check(version, tags, profile="all"):
 
 
 def suggestion(title, major):
-    match = re.fullmatch(r"(feat|fix|perf|revert|docs|test|ci|build|refactor|chore|style)(?:\([^)]+\))?(!)?: \S.*", title)
+    if re.fullmatch(r'Revert ".+"', title):
+        return "review"  # the title GitHub proposes for a revert
+    match = re.fullmatch(r"(feat|fix|perf|revert|docs|test|ci|build|refactor|chore|style|deps)(?:\([^)]+\))?(!)?: \S.*", title)
     if not match:
         raise ValueError("Use a Conventional Commit title, e.g. fix: handle empty input")
     kind, breaking = match.groups()
@@ -80,24 +82,47 @@ def manifest(source, ref=None):
     raise ValueError("Missing product version")
 
 
-def validate_manifest(tags):
-    config = json.loads(Path(".github/version.json").read_text())
-    source, profile = config["source"], config["profile"]
-    if profile not in ("quest", "stable", "all"):
+def settings():
+    path = Path(".github/version.json")
+    if not path.exists():  # called from a subdirectory
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        path = Path(top or ".") / ".github/version.json"
+    return path
+
+
+def configuration():
+    config = json.loads(settings().read_text())
+    if config["profile"] not in ("quest", "stable", "all"):
         raise ValueError("Unknown release profile")
+    return config["source"], config["profile"]
+
+
+def validate_manifest(tags):
+    source, profile = configuration()
     if source == "tags":
         return
     version = manifest(source)
-    key(version, profile)
+    candidate = key(version, profile)
     base = os.getenv("BASE")
-    previous = manifest(source, base) if base else None
+    previous, readable = None, True
+    if base:
+        try:
+            previous = manifest(source, base)
+            if previous is not None:
+                key(previous)
+        except (ValueError, KeyError, TypeError, SyntaxError, subprocess.CalledProcessError) as error:
+            # A PR must be able to repair a manifest that is already broken on main.
+            print(f"Ignoring unreadable base manifest: {error}", file=sys.stderr)
+            previous, readable = None, False
     if previous == version:
         return
-    if previous is not None:
-        key(previous, profile)
+    withdrawn = (previous is not None and "v" + previous not in tags
+                 and candidate < key(previous))
+    if previous is not None and not withdrawn:
         tags = tags + ["v" + previous]
-    if not base:
-        # A manual check may run on the already published version.
+    if not base or not readable or withdrawn:
+        # A manual check, a repair or the withdrawal of an unpublished
+        # version may return to the version that is already published.
         tags = [tag for tag in tags if tag != "v" + version]
     check(version, tags, profile)
 
@@ -121,7 +146,10 @@ def bump(version, part):
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("version", nargs="?")
-    parser.add_argument("--profile", choices=["all", "stable", "quest"], default="all")
+    parser.add_argument("--profile", choices=["all", "stable", "quest"],
+                        help="Defaults to the profile in .github/version.json")
+    parser.add_argument("--after", action="append", default=[], metavar="VERSION",
+                        help="Another version the candidate must exceed, e.g. the one running in production")
     parser.add_argument("--manifest", action="store_true")
     parser.add_argument("--title")
     parser.add_argument("--bump", choices=["major", "minor", "patch", "final"])
@@ -140,7 +168,12 @@ def main():
         major = max((key(t[1:])[0] for t in tags if VERSION.fullmatch(t[1:])), default=0)
         print("Suggested bump:", suggestion(args.title, major))
     if args.version is not None:
+        if args.profile is None:
+            args.profile = configuration()[1] if settings().exists() else "all"
         key(args.version, args.profile)
+        for other in args.after:
+            key(other)
+            tags.append("v" + other)
         if args.bump:
             candidate = bump(args.version, args.bump)
             check(candidate, tags, args.profile)
@@ -152,7 +185,7 @@ def main():
             if target != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True):
                 raise ValueError("Release tag does not identify the checked-out commit")
             tags.remove(tag)
-        check(args.version, tags if args.tags or args.current_tag else [], args.profile)
+        check(args.version, tags if args.tags or args.current_tag else ["v" + v for v in args.after], args.profile)
     elif args.title is None:
         parser.error("Supply a version or PR title")
 

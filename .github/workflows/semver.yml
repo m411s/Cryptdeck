@@ -18,8 +18,18 @@ jobs:
           persist-credentials: false
       - name: Check product version
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: python3 .github/scripts/version_policy.py --manifest
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          # The event's base can be stale. The first parent of the PR merge commit is the main it was tested with.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git rev-parse --verify --quiet "HEAD^2^{commit}" >/dev/null ||
+              { echo "::error::Expected the merge commit of the pull request"; exit 1; }
+            BASE=$(git rev-parse --verify "HEAD^1^{commit}")
+          else
+            BASE=$QUEUE_BASE
+          fi
+          export BASE
+          python3 .github/scripts/version_policy.py --manifest
       - name: Suggest release increment
         if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
         env:

@@ -16,11 +16,14 @@ nothing until the second step.
 ### 1. Build the draft
 
 **Recommended:** open **Actions → Prepare release PR →
-Run workflow**, pick `patch` (0.1.0 → 0.1.1), `minor` (0.1.0 → 0.2.0),
-`major` (0.1.0 → 1.0.0) or `final` (0.2.0-rc.1 → 0.2.0), and choose **Run workflow**. It updates the version
+Run workflow**, pick `patch` (0.1.0 → 0.1.1), `minor` (0.1.0 → 0.2.0) or
+`major` (0.1.0 → 1.0.0), and choose **Run workflow**. It updates the version
 in `Cargo.toml` and `Cargo.lock`, pushes a release branch and shows a comparison link in the run summary.
 Open the PR from that link to start normal CI. Review the notes and merge after checks pass.
 Auto release builds the draft from the merged commit.
+The build never replaces an existing draft or release. To rebuild a version, delete its draft first.
+Use stable versions only. An installed prerelease can't update itself yet.
+Give every pull request a Conventional Commits title such as `fix: …`, `feat: …` or `docs: …`, with `!` before the colon for a breaking change. The SemVer check rejects other titles and suggests the version increment. It skips bot pull requests.
 
 The preparation workflow also adds the release to the Flatpak metadata
 (`packaging/flatpak/io.github.m411s.Cryptdeck.metainfo.xml`). When bumping
