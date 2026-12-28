@@ -61,10 +61,17 @@ pub fn disable_core_dumps() {
 mod tests {
     use super::*;
     use std::io::{Read, Seek, SeekFrom};
+    use std::sync::Mutex;
+
+    /// Held during a search. Tests run in parallel, and a search copies all
+    /// memory, so it would find the copy that another one is just making.
+    static SEARCH: Mutex<()> = Mutex::new(());
 
     /// How often `needle ^ 0xff` is in this process's writable memory. The
     /// needle is stored inverted, so that it doesn't find itself.
     fn count_in_memory(inverted: &[u8]) -> usize {
+        // Declared first, so that it's released after `chunk` is wiped.
+        let _search = SEARCH.lock().unwrap();
         let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
         let mut mem = std::fs::File::open("/proc/self/mem").unwrap();
         let mut found = 0;
@@ -84,11 +91,11 @@ mod tests {
             {
                 continue;
             }
-            // Inverted at once, so that no copy is left for the next region.
-            chunk.iter_mut().for_each(|b| *b ^= 0xff);
+            // Inverted only to compare: inverting `chunk` itself would turn its
+            // copy of `inverted` into the needle, for the next region to find.
             found += chunk
                 .windows(inverted.len())
-                .filter(|w| *w == inverted)
+                .filter(|w| w.iter().zip(inverted).all(|(a, b)| a ^ 0xff == *b))
                 .count();
         }
         found
