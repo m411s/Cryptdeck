@@ -18,12 +18,7 @@ targets = [
 # needs an exception, add it to `ignore` with a comment saying why.
 yanked = "deny"
 unmaintained = "workspace"
-ignore = [
-    # zbus: fixed in 5.19.1, which we use, but the advisory lists only >= 6.9.0
-    # as patched. ksni and mundy still need zbus 5. Remove this once the
-    # advisory lists 5.19.1 too, and never go back below 5.19.1 before then.
-    "RUSTSEC-2026-0724",
-]
+ignore = []
 
 [licenses]
 # Permissive licenses compatible with shipping Cryptdeck as MIT OR Apache-2.0.
