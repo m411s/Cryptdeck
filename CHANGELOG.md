@@ -5,6 +5,8 @@ added on 2026-12-22 from the Git history. Dates are those of the release tags.
 
 ## Unreleased
 
+## 0.4.6 — 2026-12-28
+
 - **Security (Linux):** another program can no longer cut Cryptdeck off from D-Bus with a message that has an unknown
   header field (zbus 5.19.1, RUSTSEC-2026-0724).
 
